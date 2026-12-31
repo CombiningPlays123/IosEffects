@@ -17,6 +17,7 @@ struct SelectionBox {
     var topCenter: CGPoint
 
     /// `nil` when the layer has no box or is out of view behind the camera.
+    @MainActor
     init?(layer: Layer, model: EditorModel, transform: ViewerTransform) {
         self.init(layer: layer, project: model.project, geometry: model.geometry, transform: transform)
     }
