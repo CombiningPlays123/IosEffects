@@ -173,7 +173,8 @@ final class EffectTests: XCTestCase {
         for (hex, alpha) in [(UInt32(0x00B140), 0), (0x0A9A3C, 0), (0xE0AC8A, 255), (0xFFFFFF, 255), (0x202020, 255)] {
             var layer = solid(hex)
             layer.effects = [effect(.chromaKey)]
-            XCTAssertEqual(try await pixel(project(layer))[3], alpha, accuracy: 3, String(hex, radix: 16))
+            let result = try await pixel(project(layer))
+            XCTAssertEqual(result[3], alpha, accuracy: 3, String(hex, radix: 16))
         }
     }
 
