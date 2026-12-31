@@ -12,6 +12,8 @@ EFFECT(shakeEffect) {
         if (mirrors) {
             float2 t = fract(from / info.layer / 2) * 2;
             from = (1 - abs(1 - t)) * info.layer;
+            // Stay half a pixel inside, or the edge would mix with the empty border.
+            from = clamp(from, 0.5 / info.scale, info.layer - 0.5 / info.scale);
         }
         sum += sampleAt(source, from, info);
     }
