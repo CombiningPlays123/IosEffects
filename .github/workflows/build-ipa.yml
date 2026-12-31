@@ -1,0 +1,86 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Run tests on an iPhone simulator
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          version = lambda name: [int(p) for p in name.rsplit("iOS-", 1)[1].split("-")]
+          for runtime in sorted((r for r in runtimes if "iOS-" in r), key=version, reverse=True):
+              for device in runtimes[runtime]:
+                  if device["name"].startswith("iPhone"):
+                      print(device["udid"]); sys.exit(0)
+          sys.exit("No iPhone simulator available on this runner")
+          ')
+          echo "Simulator: $UDID"
+          xcodebuild test \
+            -project IosEffects.xcodeproj -scheme IosEffects \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO | tee test.log
+      - name: Show errors
+        if: failure()
+        run: grep -E "error:|failed|\*\* TEST" test.log | sort -u | head -80 || true
+
+  ipa:
+    name: Unsigned IPA
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Archive
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project IosEffects.xcodeproj -scheme IosEffects \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/IosEffects.xcarchive \
+            -derivedDataPath build/DerivedData \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tee build.log
+      - name: Show errors
+        if: failure()
+        run: grep -E "error:|\*\* ARCHIVE" build.log | sort -u | head -80 || true
+      - name: Package IPA
+        run: |
+          APP=build/IosEffects.xcarchive/Products/Applications/IosEffects.app
+          test -f "$APP/IosEffects" || { echo "::error::Archive has no app executable"; exit 1; }
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry IosEffects.ipa Payload
+          ls -lh IosEffects.ipa
+      - uses: actions/upload-artifact@v7
+        with:
+          name: IosEffects-ipa
+          path: IosEffects.ipa
+          if-no-files-found: error

@@ -1,0 +1,16 @@
+# IosEffects: working notes
+
+- Start each session by reading `FEATURES.md`; continue from the first unchecked item, in order.
+- The owner is on Windows with no Mac. Swift can't be compiled locally: push, then read the GitHub Actions run
+  (`gh run watch`, `gh run view --log-failed`) and fix until green before starting the next phase.
+- Never commit an `.xcodeproj`; edit `project.yml` (XcodeGen).
+- iPhone only, iOS 17+, SwiftUI + Metal / Core Image / AVFoundation / Vision. No paid SDKs.
+- One effect per file in `IosEffects/Effects`. Keep files small.
+- All colors come from `Theme` via `@Environment(\.theme)`. No hardcoded colors in views.
+- Every edit must be undoable. Every numeric, color and point property is an `AnimatableProperty`.
+- Unit test interpolation, easing and the expression parser.
+- Original look and wording: no Adobe names, logos, icons or copied art in the app. Some names in `FEATURES.md`
+  describe behavior only; give those features original names in the UI.
+- Can't be done on iPhone? Mark the item ⚠️ in `FEATURES.md` with the reason and build the closest version.
+- Saved projects must keep opening: new model fields need a default when missing from older JSON.
+- After each phase: commit, push, get CI green, then summarize what's new and what to test on the phone.
