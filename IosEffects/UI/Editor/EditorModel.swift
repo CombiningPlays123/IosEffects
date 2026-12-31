@@ -43,6 +43,8 @@ final class EditorModel {
     /// The property whose expression is being written.
     var expressionTarget: PropertyReference?
     var isLooping = true
+    /// Keeps Scale's proportions when one of its numbers changes.
+    var linksScale = true
     var quality = Quality.half
     var showsGuides = false
     var showsTransparency = false

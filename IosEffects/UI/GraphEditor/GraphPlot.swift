@@ -170,7 +170,13 @@ struct GraphPlot: View {
         model.edit("Adjust Easing", mergeKey: "graph-handle") { composition in
             composition = original
             composition.modifyKeyframes([reference(to: handle.id)]) { property, _ in
-                property.setHandle(ease, side: handle.side, component: handle.component, of: handle.id)
+                guard let keyframe = property.summaries.first(where: { $0.id == handle.id }) else { return }
+                // Spatial properties keep a single ease for the whole path.
+                let components = property.isSpatial ? [0]
+                    : keyframe.components(matching: handle.component, of: keyframe.values.count)
+                for component in components {
+                    property.setHandle(ease, side: handle.side, component: component, of: handle.id)
+                }
             }
         }
     }
@@ -195,7 +201,11 @@ struct GraphPlot: View {
                     for keyframe in property.summaries where ids.contains(keyframe.id) {
                         guard keyframe.values.indices.contains(point.component) else { continue }
                         var values = keyframe.values
-                        values[point.component] = (((values[point.component] + change) * 10).rounded() / 10).clamped(to: limits)
+                        let value = (((values[point.component] + change) * 10).rounded() / 10).clamped(to: limits)
+                        let count = property.isSpatial ? 0 : values.count
+                        for component in keyframe.components(matching: point.component, of: count) + [point.component] {
+                            values[component] = value
+                        }
                         property.setKeyframeComponents(values, of: keyframe.id)
                     }
                 }

@@ -56,18 +56,35 @@ private struct PropertyEditor: View {
             StopwatchButton(model: model, layer: layer, property: property)
             PropertyMenu(model: model, layer: layer, property: property)
             Spacer(minLength: 0)
+            if isScale { linkButton }
             ForEach(Array(property.values(in: layer, at: time).enumerated()), id: \.offset) { index, value in
                 ScrubbableNumber(
                     title: property.title, value: value, unit: property.unit, step: property.scrubStep,
                     onChange: { number in
                         model.editLayer(layer.id, "Change \(property.title)", mergeKey: "\(property.id)-\(index)") {
-                            property.setValue(number, component: index, in: &$0, at: time)
+                            property.setValue(number, component: index, in: &$0, at: time,
+                                              proportional: isScale && model.linksScale)
                         }
                     },
                     onEnd: model.endGesture)
             }
             if property.isAnimated(in: layer) { keyframeButton(at: time) }
         }
+    }
+
+    private var isScale: Bool { property.id == "scale" }
+
+    private var linkButton: some View {
+        Button { model.linksScale.toggle() } label: {
+            Image(systemName: "link")
+                .font(.footnote)
+                .foregroundStyle(model.linksScale ? theme.accent.color : theme.secondaryText.color)
+                .frame(width: 28, height: 34)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Keep proportions")
+        .accessibilityAddTraits(model.linksScale ? .isSelected : [])
     }
 
     private func keyframeButton(at time: Double) -> some View {

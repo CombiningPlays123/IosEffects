@@ -36,12 +36,12 @@ Names here describe behavior. Inside the app, every feature uses IosEffects' own
 ### Phase 3: Keyframes + Graph Editor
 
 - [x] Stopwatch and automatic keyframes on value change
-- [ ] Multi-select, copy/paste, delete, drag to retime
-- [ ] Easy Ease, Easy Ease In, Easy Ease Out
-- [ ] Graph Editor: value and speed graphs, draggable handles, influence %, fit-to-view, snapping
-- [ ] Motion path in the viewer with draggable spatial handles
-- [ ] Interpolation menu: linear, bezier, hold, auto-bezier, continuous bezier
-- [ ] Expressions-lite: wiggle, time, value, loopOut, index, math, own parser
+- [x] Multi-select, copy/paste, delete, drag to retime
+- [x] Easy Ease, Easy Ease In, Easy Ease Out
+- [x] Graph Editor: value and speed graphs, draggable handles, influence %, fit-to-view, snapping
+- [x] Motion path in the viewer with draggable spatial handles
+- [x] Interpolation menu: linear, bezier, hold, auto-bezier, continuous bezier
+- [x] Expressions-lite: wiggle, time, value, loopOut, index, math, own parser
 
 ### Phase 4: Effects
 

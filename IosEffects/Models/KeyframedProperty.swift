@@ -8,6 +8,16 @@ struct KeyframeSummary: Identifiable, Equatable {
     var timing: KeyframeTiming
     var tangentIn: [Double]?
     var tangentOut: [Double]?
+
+    /// Components whose curves lie on top of `component` here, such as X and Y of an evenly scaled layer.
+    /// Edits in the Graph Editor move them together.
+    func components(matching component: Int, of count: Int) -> [Int] {
+        (0..<min(count, values.count)).filter {
+            values[$0] == values[component]
+                && timing.ease(.incoming, component: $0) == timing.ease(.incoming, component: component)
+                && timing.ease(.outgoing, component: $0) == timing.ease(.outgoing, component: component)
+        }
+    }
 }
 
 /// The type-independent side of `AnimatableProperty`, used by the timeline, Graph Editor and clipboard.

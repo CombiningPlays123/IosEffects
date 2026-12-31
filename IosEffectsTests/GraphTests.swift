@@ -92,6 +92,26 @@ final class GraphTests: XCTestCase {
         XCTAssertGreaterThan(flat.upperBound, 5)
     }
 
+    func testOverlappingScaleCurvesCountAsOne() {
+        var p = AnimatableProperty(Vec3.zero)
+        p.insert(Keyframe(time: 0, value: Vec3(x: 80, y: 80, z: 100)))
+        XCTAssertEqual(p.summaries[0].components(matching: 0, of: 3), [0, 1])
+        p.setKeyframeComponents([80, 70, 100], of: p.keyframes[0].id)
+        XCTAssertEqual(p.summaries[0].components(matching: 0, of: 3), [0])
+    }
+
+    func testProportionalScale() throws {
+        var layer = Layer(name: "A", content: .null, transform: LayerTransform(anchorPoint: .zero, position: .zero),
+                          inPoint: 0, outPoint: 1)
+        let scale = try XCTUnwrap(layer.property("scale"))
+        scale.setValue(50, component: 1, in: &layer, at: 0)
+        scale.setValue(200, component: 0, in: &layer, at: 0, proportional: true)
+        XCTAssertEqual(layer.transform.scale.baseValue, Vec3(x: 200, y: 100, z: 200))
+        scale.setValue(0, component: 0, in: &layer, at: 0, proportional: true)
+        scale.setValue(30, component: 0, in: &layer, at: 0, proportional: true)
+        XCTAssertEqual(layer.transform.scale.baseValue, Vec3(x: 30, y: 30, z: 30))
+    }
+
     func testCurvedPathTangents() throws {
         var p = AnimatableProperty(Vec3.zero, isSpatial: true)
         for (time, x, y) in [(0.0, 0.0, 0.0), (1.0, 60.0, 90.0), (2.0, 120.0, 0.0)] {

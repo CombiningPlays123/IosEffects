@@ -38,10 +38,17 @@ struct LayerProperty: Identifiable {
         Array(read(layer).components(at: time).prefix(componentCount))
     }
 
-    func setValue(_ value: Double, component: Int, in layer: inout Layer, at time: Double) {
+    /// `proportional` scales the other components by the same ratio.
+    func setValue(_ value: Double, component: Int, in layer: inout Layer, at time: Double,
+                  proportional: Bool = false) {
         modify(&layer) {
             var components = $0.components(at: time)
-            components[component] = value.clamped(to: range)
+            let value = value.clamped(to: range)
+            if proportional {
+                let old = components[component]
+                components = components.map { old == 0 ? value : $0 * value / old }
+            }
+            components[component] = value
             $0.setComponents(components, at: time)
         }
     }
