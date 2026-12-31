@@ -5,7 +5,9 @@
   (`gh run watch`, `gh run view --log-failed`) and fix until green before starting the next phase.
 - Never commit an `.xcodeproj`; edit `project.yml` (XcodeGen).
 - iPhone only, iOS 17+, SwiftUI + Metal / Core Image / AVFoundation / Vision. No paid SDKs.
-- One effect per file in `IosEffects/Effects`. Keep files small.
+- One effect per file in `IosEffects/Effects`: a definition in Swift, its shader in a `.metal` file beside it, then a line
+  in `EffectLibrary`. Parameters reach the shader as `p[0]`, `p[1]`… in order. Keep files small.
+- `EffectTests` draws every effect and preset into `fx-*.png` in the `screenshots` artifact. Look at them after changes.
 - All colors come from `Theme` via `@Environment(\.theme)`. No hardcoded colors in views.
 - Every edit must be undoable. Every numeric, color and point property is an `AnimatableProperty`.
 - Unit test interpolation, easing and the expression parser.

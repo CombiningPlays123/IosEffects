@@ -2,7 +2,7 @@ extension EffectDefinition {
     static let lightRays = EffectDefinition("lightRays", "Light Rays", .generate, [
         .point("center", "Source Point", 0.5, 0.3),
         .percent("length", "Ray Length", 60, 0...100),
-        .number("intensity", "Intensity", 1.5, 0...20, step: 0.02),
+        .number("intensity", "Intensity", 0.7, 0...20, step: 0.02),
         .percent("threshold", "Threshold", 40),
         .percent("shimmer", "Shimmer", 30),
         .angle("phase", "Shimmer Phase"),

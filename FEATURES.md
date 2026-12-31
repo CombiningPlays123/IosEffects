@@ -31,7 +31,8 @@ Names here describe behavior. Inside the app, every feature uses IosEffects' own
 - [x] Timeline: playhead scrubbing, zoomable ruler, keyframe diamonds, twirl-down properties
 - [x] Inspector: scrubbable number fields and a stopwatch per property
 - [x] Undo/redo for every edit
-- [ ] Still open from Phase 2, built with the phase that needs it: adjustment layers affecting the image (Phase 4), mask and matte rendering (Phase 6), image and video layers (Phase 8)
+- [x] Adjustment layers affect the image below (built with Phase 4)
+- [ ] Still open from Phase 2, built with the phase that needs it: mask and matte rendering (Phase 6), image and video layers (Phase 8)
 
 ### Phase 3: Keyframes + Graph Editor
 
@@ -45,17 +46,17 @@ Names here describe behavior. Inside the app, every feature uses IosEffects' own
 
 ### Phase 4: Effects
 
-- [ ] Effect stack: animatable parameters, fx toggle, drag to reorder
-- [ ] Blur & Sharpen: Gaussian, Directional, Radial (spin/zoom), Camera Lens Blur, Sharpen
-- [ ] Stylize: Glow, multi-pass deep glow, Find Edges, Mosaic, Posterize, Emboss, Scatter
-- [ ] Distort: Transform, Turbulent Displace, Wave Warp, Twirl, Bulge, Mirror, Polar Coordinates, Displacement Map, Optics Compensation
-- [ ] Color: Curves, Levels, Hue/Saturation, Tint, Tritone, Exposure, Brightness/Contrast, Vibrance, Fill, Invert, Change to Color, gradient map
-- [ ] Motion: Shake, Directional and pixel Motion Blur, Echo, Posterize Time, Time Remap, speed ramp presets
-- [ ] Generate: Gradient Ramp, 4-Color Gradient, Fractal Noise, Lens Flare, Light Rays, Stroke, Checkerboard, Grid
-- [ ] Keying & matte: chroma key (screen color, despill, clip black/white), Luma Key, Simple Choker, Matte Choker
-- [ ] Transitions: Linear Wipe, Radial Wipe, Venetian Blinds, Block Dissolve, Gradient Wipe
-- [ ] Utility: Drop Shadow, Bevel, Force Motion Blur, Set Matte, Fill
-- [ ] Save/load effect presets and ship about 15 built-in edit presets
+- [x] Effect stack: animatable parameters, fx toggle, drag to reorder
+- [x] Blur & Sharpen: Gaussian, Directional, Radial (spin/zoom), Camera Lens Blur, Sharpen
+- [x] Stylize: Glow, multi-pass deep glow, Find Edges, Mosaic, Posterize, Emboss, Scatter
+- [x] Distort: Transform, Turbulent Displace, Wave Warp, Twirl, Bulge, Mirror, Polar Coordinates, Displacement Map, Optics Compensation
+- [x] Color: Curves, Levels, Hue/Saturation, Tint, Tritone, Exposure, Brightness/Contrast, Vibrance, Fill, Invert, Change to Color, gradient map
+- [x] Motion: Shake, Directional and pixel Motion Blur, Echo, Posterize Time, Time Remap, speed ramp presets
+- [x] Generate: Gradient Ramp, 4-Color Gradient, Fractal Noise, Lens Flare, Light Rays, Stroke, Checkerboard, Grid
+- [x] Keying & matte: chroma key (screen color, despill, clip black/white), Luma Key, Simple Choker, Matte Choker
+- [x] Transitions: Linear Wipe, Radial Wipe, Venetian Blinds, Block Dissolve, Gradient Wipe
+- [x] Utility: Drop Shadow, Bevel, Force Motion Blur, Set Matte, Fill
+- [x] Save/load effect presets and ship about 15 built-in edit presets
 
 ### Phase 5: Text animation
 

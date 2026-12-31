@@ -30,7 +30,7 @@ enum BuiltInPresets {
                (.exposure, ["exposure": .settle([(0, 4), (0.4, 0)])]),
                (.glow, ["threshold": .number(30), "radius": .number(90), "intensity": .settle([(0, 2), (0.5, 0)])])),
         preset("Neon Glow",
-               (.deepGlow, ["radius": .number(320), "exposure": .number(0.9), "threshold": .number(20),
+               (.deepGlow, ["radius": .number(320), "exposure": .number(0.4), "threshold": .number(30),
                             "usesColor": .on, "color": .color(0xB14CFF)])),
         preset("Dreamy",
                (.glow, ["threshold": .number(35), "radius": .number(110), "intensity": .number(0.45)]),
