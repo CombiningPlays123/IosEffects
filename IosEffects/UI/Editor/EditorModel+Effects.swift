@@ -17,7 +17,7 @@ extension EditorModel {
         editLayer(layerID, "Apply \(preset.name)") { $0.effects += effects }
     }
 
-    func savePreset(named name: String, from layerID: UUID, in store: PresetStore = .shared) throws {
+    func savePreset(named name: String, from layerID: UUID, in store: PresetStore) throws {
         guard let layer = composition.layer(layerID), let size = project.size(of: layer, in: composition) else { return }
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         try store.save(EffectPreset(name: name.isEmpty ? "My Preset" : name, saving: layer.effects, layerSize: size))

@@ -12,21 +12,22 @@ extension EffectDefinition {
     ], padding: { v in
         v.choice("edges") == 0 ? (v.number("amplitudeX") + v.number("amplitudeY")) * 1.2 + v.number("rotation") * 20 : 0
     }) { c in
+        let v = c.values, effectSeed = c.seed
         /// Horizontal, vertical, tilt in radians, and zoom.
         func pose(at time: Double) -> SIMD4<Float> {
-            let place = time * c.number("frequency")
+            let place = time * v.number("frequency")
             func noise(_ channel: UInt64) -> Double {
-                let seed = SmoothNoise.mix(c.seed ^ UInt64(c.number("seed")) &* 7919 &+ channel)
+                let seed = SmoothNoise.mix(effectSeed ^ UInt64(v.number("seed")) &* 7919 &+ channel)
                 return SmoothNoise.value(at: place, seed: seed) * 0.8 + SmoothNoise.value(at: place * 2.3, seed: ~seed) * 0.2
             }
-            return SIMD4(Float(noise(1) * c.number("amplitudeX")), Float(noise(2) * c.number("amplitudeY")),
-                         Float(noise(3) * c.number("rotation") * .pi / 180), Float(1 + noise(4) * c.number("zoom") / 100))
+            return SIMD4(Float(noise(1) * v.number("amplitudeX")), Float(noise(2) * v.number("amplitudeY")),
+                         Float(noise(3) * v.number("rotation") * .pi / 180), Float(1 + noise(4) * v.number("zoom") / 100))
         }
-        let shutter = c.number("blur") / 100 / c.frameRate
-        let tilt = c.number("rotation") * .pi / 180
+        let shutter = v.number("blur") / 100 / c.frameRate
+        let tilt = v.number("rotation") * .pi / 180
         let size = c.canvas.layerSize
-        let cover = 1 + 2 * max(c.number("amplitudeX") / size.x, c.number("amplitudeY") / size.y)
-            + tilt * max(size.x / size.y, size.y / size.x) + c.number("zoom") / 100
+        let cover = 1 + 2 * max(v.number("amplitudeX") / size.x, v.number("amplitudeY") / size.y)
+            + tilt * max(size.x / size.y, size.y / size.x) + v.number("zoom") / 100
         return c.run("shakeEffect", [c.input], [
             pose(at: c.time - shutter / 2), pose(at: c.time + shutter / 2),
             SIMD4(Float(c.values.choice("edges")), Float(c.values.isOn("scales") ? cover : 1), shutter > 0 ? 12 : 1, 0)

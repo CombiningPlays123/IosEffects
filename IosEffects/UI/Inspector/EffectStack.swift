@@ -48,7 +48,7 @@ struct EffectStack: View {
             TextField("Name", text: $presetName)
             Button("Save") {
                 do {
-                    try model.savePreset(named: presetName, from: layer.id)
+                    try model.savePreset(named: presetName, from: layer.id, in: .shared)
                 } catch {
                     errorMessage = error.localizedDescription
                 }
