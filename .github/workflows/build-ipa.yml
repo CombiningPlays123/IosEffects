@@ -50,7 +50,7 @@ jobs:
           mkdir screenshots
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP"
-          for SCREEN in editor inspector home; do
+          for SCREEN in editor inspector graph-value graph-speed expression home; do
             ARGS=(-demo "$SCREEN")
             [ "$SCREEN" = home ] && ARGS=()
             xcrun simctl launch --terminate-running-process "$UDID" com.sebastianyu.iosEffects "${ARGS[@]}"

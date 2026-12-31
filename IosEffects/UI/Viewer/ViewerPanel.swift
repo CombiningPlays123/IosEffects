@@ -8,6 +8,7 @@ struct ViewerPanel: View {
     @State private var pan = CGSize.zero
     @State private var panAtStart = CGSize.zero
     @State private var drag: LayerDrag?
+    @State private var pathDrag: MotionPathDrag?
 
     var body: some View {
         GeometryReader { proxy in
@@ -102,7 +103,34 @@ struct ViewerPanel: View {
         }?.id
     }
 
+    /// Handles drags that start on the motion path. Returns `false` when the drag belongs to something else.
+    private func dragMotionPath(_ gesture: PanGesture, _ transform: ViewerTransform) -> Bool {
+        if gesture.phase == .began {
+            pathDrag = nil
+            guard let layer = model.selectedLayer, !layer.isLocked,
+                  let path = MotionPath(layer: layer, geometry: model.geometry, transform: transform,
+                                        selected: Set(model.selectedKeyframes.map(\.keyframeID))),
+                  let grab = path.grab(at: gesture.start) else { return false }
+            model.stop()
+            if case .node(let id) = grab {
+                model.selectedKeyframes = [KeyframeReference(layerID: layer.id, propertyID: "position", keyframeID: id)]
+            }
+            pathDrag = MotionPathDrag(grab: grab, layer: layer, geometry: model.geometry,
+                                      start: transform.toComposition(gesture.start))
+        }
+        guard let pathDrag else { return false }
+        model.editLayer(pathDrag.layerID, "Edit Motion Path", mergeKey: "motion-path") {
+            pathDrag.apply(at: transform.toComposition(gesture.location), to: &$0)
+        }
+        if gesture.phase == .ended {
+            self.pathDrag = nil
+            model.endGesture()
+        }
+        return true
+    }
+
     private func dragLayer(_ gesture: PanGesture, _ transform: ViewerTransform) {
+        if dragMotionPath(gesture, transform) { return }
         if gesture.phase == .began {
             model.stop()
             var layer = model.selectedLayer

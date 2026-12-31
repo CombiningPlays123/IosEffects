@@ -11,15 +11,28 @@ struct LayerGeometry {
         SIMD2(Double(composition.settings.width), Double(composition.settings.height))
     }
 
+    /// A property's value now, with its expression applied.
+    func value<Value>(_ property: AnimatableProperty<Value>, of layer: Layer) -> Value {
+        let layerTime = layer.layerTime(at: time)
+        guard property.expression?.isEnabled == true else { return property.value(at: layerTime) }
+        return property.value(at: layerTime, in: expressionContext(for: layer))
+    }
+
+    func expressionContext(for layer: Layer) -> ExpressionContext {
+        let index = composition.layers.firstIndex { $0.id == layer.id } ?? 0
+        let seed = withUnsafeBytes(of: layer.id.uuid) { $0.loadUnaligned(as: UInt64.self) }
+        return ExpressionContext(time: time, index: index + 1, seed: seed)
+    }
+
     /// Layer space to homogeneous composition pixels.
     func screenMatrix(for layer: Layer) -> double4x4 {
         project(worldMatrix(for: layer), is3D: layer.transform.is3D)
     }
 
     /// The space a layer's `position` lives in, at the layer's own depth, to homogeneous composition pixels.
-    func positionPlaneMatrix(for layer: Layer) -> double4x4 {
+    func positionPlaneMatrix(for layer: Layer, depth: Double? = nil) -> double4x4 {
         let is3D = layer.transform.is3D
-        let depth = is3D ? layer.transform.position.value(at: layer.layerTime(at: time)).z : 0
+        let depth = is3D ? depth ?? layer.transform.position.value(at: layer.layerTime(at: time)).z : 0
         return project(parentMatrix(for: layer, as3D: is3D) * .translation(SIMD3(0, 0, depth)), is3D: is3D)
     }
 
@@ -30,7 +43,7 @@ struct LayerGeometry {
 
     /// Distance in front of the camera, for sorting 3D layers.
     func depth(of layer: Layer) -> Double {
-        let anchor = layer.transform.anchorPoint.value(at: layer.layerTime(at: time))
+        let anchor = value(layer.transform.anchorPoint, of: layer)
         return (camera.view * worldMatrix(for: layer) * SIMD4(anchor.x, anchor.y, anchor.z, 1)).z
     }
 
@@ -67,23 +80,22 @@ struct LayerGeometry {
 
     private func localMatrix(for layer: Layer, as3D: Bool) -> double4x4 {
         let transform = layer.transform
-        let t = layer.layerTime(at: time)
-        var position = transform.position.value(at: t).simd
-        var anchor = transform.anchorPoint.value(at: t).simd
-        var scale = transform.scale.value(at: t).simd / 100
-        let rotationZ = double4x4.rotation(degrees: transform.rotationZ.value(at: t), axis: SIMD3(0, 0, 1))
+        var position = value(transform.position, of: layer).simd
+        var anchor = value(transform.anchorPoint, of: layer).simd
+        var scale = value(transform.scale, of: layer).simd / 100
+        let rotationZ = double4x4.rotation(degrees: value(transform.rotationZ, of: layer), axis: SIMD3(0, 0, 1))
         guard as3D else {
             position.z = 0
             anchor.z = 0
             scale.z = 1
             return .translation(position) * rotationZ * .scale(scale) * .translation(-anchor)
         }
-        return .translation(position) * tilt(of: layer, at: t) * rotationZ * .scale(scale) * .translation(-anchor)
+        return .translation(position) * tilt(of: layer) * rotationZ * .scale(scale) * .translation(-anchor)
     }
 
-    private func tilt(of layer: Layer, at t: Double) -> double4x4 {
-        .rotation(degrees: layer.transform.rotationX.value(at: t), axis: SIMD3(1, 0, 0))
-            * .rotation(degrees: layer.transform.rotationY.value(at: t), axis: SIMD3(0, 1, 0))
+    private func tilt(of layer: Layer) -> double4x4 {
+        .rotation(degrees: value(layer.transform.rotationX, of: layer), axis: SIMD3(1, 0, 0))
+            * .rotation(degrees: value(layer.transform.rotationY, of: layer), axis: SIMD3(0, 1, 0))
     }
 
     private var camera: (view: double4x4, zoom: Double) {
@@ -93,15 +105,14 @@ struct LayerGeometry {
             let zoom = Self.defaultZoom(width: composition.settings.width)
             return (.translation(SIMD3(-size.x / 2, -size.y / 2, zoom)), zoom)
         }
-        let t = layer.layerTime(at: time)
-        let position = layer.transform.position.value(at: t).simd
-        let target = layer.transform.anchorPoint.value(at: t).simd
+        let position = value(layer.transform.position, of: layer).simd
+        let target = value(layer.transform.anchorPoint, of: layer).simd
         let world = parentMatrix(for: layer, as3D: true)
             * .translation(position)
             * .looking(along: target - position)
-            * tilt(of: layer, at: t)
-            * .rotation(degrees: layer.transform.rotationZ.value(at: t), axis: SIMD3(0, 0, 1))
-        return (world.inverse, max(layer.cameraZoom.value(at: t), 1))
+            * tilt(of: layer)
+            * .rotation(degrees: value(layer.transform.rotationZ, of: layer), axis: SIMD3(0, 0, 1))
+        return (world.inverse, max(value(layer.cameraZoom, of: layer), 1))
     }
 }
 

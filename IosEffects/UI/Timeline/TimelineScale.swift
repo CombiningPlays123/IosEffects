@@ -32,6 +32,14 @@ struct TimelineScale: Equatable {
         scroll(to: anchor * pointsPerSecond + Self.margin - x)
     }
 
+    /// Zooms so that `range` fills the width with some room on both sides.
+    mutating func show(_ range: ClosedRange<Double>) {
+        let span = max(range.upperBound - range.lowerBound, 1 / frameRate) * 1.2
+        zoom = (duration / span).clamped(to: 1...maxZoom)
+        let middle = (range.lowerBound + range.upperBound) / 2
+        scroll(to: middle * pointsPerSecond + Self.margin - width / 2)
+    }
+
     mutating func scroll(to newOffset: Double) {
         offset = newOffset.clamped(to: 0...maxOffset)
     }

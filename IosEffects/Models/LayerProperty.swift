@@ -17,63 +17,38 @@ struct LayerProperty: Identifiable {
     var scrubStep = 1.0
     var range: ClosedRange<Double> = -1_000_000...1_000_000
 
-    func values(in layer: Layer, at time: Double) -> [Double] {
+    func read(_ layer: Layer) -> any KeyframedProperty {
         switch reference {
-        case .number(let path): [layer[keyPath: path].value(at: time)]
-        case .vector(let path): Array(layer[keyPath: path].value(at: time).components.prefix(componentCount))
+        case .number(let path): layer[keyPath: path]
+        case .vector(let path): layer[keyPath: path]
         }
+    }
+
+    func modify(_ layer: inout Layer, _ change: (inout any KeyframedProperty) -> Void) {
+        var property = read(layer)
+        change(&property)
+        switch (reference, property) {
+        case (.number(let path), let property as AnimatableProperty<Double>): layer[keyPath: path] = property
+        case (.vector(let path), let property as AnimatableProperty<Vec3>): layer[keyPath: path] = property
+        default: assertionFailure("A property can't change type")
+        }
+    }
+
+    func values(in layer: Layer, at time: Double) -> [Double] {
+        Array(read(layer).components(at: time).prefix(componentCount))
     }
 
     func setValue(_ value: Double, component: Int, in layer: inout Layer, at time: Double) {
-        let value = value.clamped(to: range)
-        switch reference {
-        case .number(let path):
-            layer[keyPath: path].setValue(value, at: time)
-        case .vector(let path):
-            var components = layer[keyPath: path].value(at: time).components
-            components[component] = value
-            layer[keyPath: path].setValue(Vec3(components: components), at: time)
+        modify(&layer) {
+            var components = $0.components(at: time)
+            components[component] = value.clamped(to: range)
+            $0.setComponents(components, at: time)
         }
     }
 
-    func keyframes(in layer: Layer) -> [(id: UUID, time: Double)] {
-        switch reference {
-        case .number(let path): layer[keyPath: path].keyframes.map { ($0.id, $0.time) }
-        case .vector(let path): layer[keyPath: path].keyframes.map { ($0.id, $0.time) }
-        }
-    }
+    func keyframes(in layer: Layer) -> [KeyframeSummary] { read(layer).summaries }
 
-    func isAnimated(in layer: Layer) -> Bool { !keyframes(in: layer).isEmpty }
-
-    func setAnimated(_ animated: Bool, in layer: inout Layer, at time: Double) {
-        switch reference {
-        case .number(let path): layer[keyPath: path].setAnimated(animated, at: time)
-        case .vector(let path): layer[keyPath: path].setAnimated(animated, at: time)
-        }
-    }
-
-    func moveKeyframe(_ id: UUID, to time: Double, in layer: inout Layer) {
-        switch reference {
-        case .number(let path): layer[keyPath: path].updateKeyframe(id) { $0.time = time }
-        case .vector(let path): layer[keyPath: path].updateKeyframe(id) { $0.time = time }
-        }
-    }
-
-    /// Removes the keyframe at `time`, or adds one holding the current value.
-    func toggleKeyframe(in layer: inout Layer, at time: Double) {
-        switch reference {
-        case .number(let path): Self.toggle(&layer[keyPath: path], at: time)
-        case .vector(let path): Self.toggle(&layer[keyPath: path], at: time)
-        }
-    }
-
-    private static func toggle<Value>(_ property: inout AnimatableProperty<Value>, at time: Double) {
-        if let index = property.keyframeIndex(at: time) {
-            property.removeKeyframes([property.keyframes[index].id])
-        } else {
-            property.setKeyframe(property.value(at: time), at: time)
-        }
-    }
+    func isAnimated(in layer: Layer) -> Bool { read(layer).isAnimated }
 }
 
 extension Layer {
@@ -108,4 +83,8 @@ extension Layer {
         }
         return list
     }
+}
+
+extension Layer {
+    func property(_ id: String) -> LayerProperty? { properties.first { $0.id == id } }
 }

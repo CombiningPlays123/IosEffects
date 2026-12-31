@@ -32,6 +32,16 @@ final class EditorModel {
     private(set) var saveError: String?
 
     var selectedLayerID: UUID?
+    var selectedKeyframes: Set<KeyframeReference> = []
+    /// While on, tapping keyframes adds to the selection.
+    var isMultiSelecting = false
+    var keyframeClipboard: [CopiedKeyframes] = []
+    var showsGraph = false
+    var graphMode = GraphMode.value
+    var graphPropertyID: String?
+    var snapsInGraph = true
+    /// The property whose expression is being written.
+    var expressionTarget: PropertyReference?
     var isLooping = true
     var quality = Quality.half
     var showsGuides = false
@@ -113,6 +123,7 @@ final class EditorModel {
         compositionPath = compositionPath.filter { updated.composition($0) != nil }
         if compositionPath.isEmpty { compositionPath = [updated.mainCompositionID] }
         if selectedLayer == nil { selectedLayerID = nil }
+        pruneKeyframeSelection()
         scheduleSave()
     }
 
@@ -172,6 +183,7 @@ final class EditorModel {
         stop()
         compositionPath = path
         selectedLayerID = nil
+        selectedKeyframes = []
         seek(to: 0)
     }
 

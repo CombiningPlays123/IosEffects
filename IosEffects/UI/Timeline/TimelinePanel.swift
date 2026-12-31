@@ -15,6 +15,7 @@ struct TimelinePanel: View {
         GeometryReader { proxy in
             let scale = timelineScale(width: proxy.size.width - Self.headerWidth)
             VStack(spacing: 0) {
+                KeyframeBar(model: model, fitGraph: { fitGraph(scale) })
                 HStack(spacing: 0) {
                     zoomControls(scale)
                     TimeRuler(model: model, scale: scale)
@@ -25,6 +26,8 @@ struct TimelinePanel: View {
                         .font(.subheadline)
                         .foregroundStyle(theme.secondaryText.color)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if model.showsGraph {
+                    GraphEditorPanel(model: model, scale: scale, scroll: { offset = $0 })
                 } else {
                     rows(scale)
                 }
@@ -57,6 +60,17 @@ struct TimelinePanel: View {
         changed.zoom(by: factor, around: x)
         zoom = changed.zoom
         offset = changed.offset
+    }
+
+    /// Fills the width with the graphed property's keyframes.
+    private func fitGraph(_ scale: TimelineScale) {
+        guard let layer = model.selectedLayer, let property = model.graphProperty else { return }
+        let times = property.keyframes(in: layer).map { $0.time + layer.startTime }
+        guard let first = times.first, let last = times.last else { return }
+        var fitted = scale
+        fitted.show(first...last)
+        zoom = fitted.zoom
+        offset = fitted.offset
     }
 
     private func zoomControls(_ scale: TimelineScale) -> some View {
@@ -108,7 +122,7 @@ struct TimelinePanel: View {
             }
             .foregroundStyle(theme.playhead.color)
             .frame(width: 12)
-            .padding(.top, TimeRuler.height - 10)
+            .padding(.top, KeyframeBar.height + TimeRuler.height - 10)
             .offset(x: Self.headerWidth + x - 6)
             .allowsHitTesting(false)
         }

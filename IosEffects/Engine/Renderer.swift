@@ -232,7 +232,7 @@ final class Renderer {
             return Float(min(2 / max(magnification, 1e-4), 10_000))
         }
         let color = item.color ?? .white
-        let opacity = layer.transform.opacity.value(at: layer.layerTime(at: geometry.time)) / 100
+        let opacity = geometry.value(layer.transform.opacity, of: layer) / 100
         var uniforms = QuadUniforms(
             matrix: float4x4(SIMD4<Float>(matrix[0]), SIMD4<Float>(matrix[1]),
                              SIMD4<Float>(matrix[2]), SIMD4<Float>(matrix[3])),

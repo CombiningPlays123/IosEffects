@@ -53,10 +53,7 @@ struct WorkspaceView: View {
         }
         #if DEBUG
         .onAppear {
-            guard DemoProject.screen != nil else { return }
-            model.seek(to: 2)
-            model.selectedLayerID = model.composition.layers.first?.id
-            showsInspector = DemoProject.opensInspector
+            if DemoProject.screen != nil { showsInspector = DemoProject.prepare(model) }
         }
         #endif
     }

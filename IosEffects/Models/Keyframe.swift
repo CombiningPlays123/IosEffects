@@ -14,6 +14,69 @@ struct TemporalEase: Codable, Equatable, Sendable {
     static let easy = TemporalEase(speed: 0, influence: 1.0 / 3.0)
 }
 
+/// How a bezier keyframe keeps its two sides in line with each other.
+enum KeyframeSmoothing: String, Codable, Sendable {
+    /// Handles are recalculated whenever neighboring keyframes change.
+    case auto
+    /// Handles are set by hand, but both sides share one speed.
+    case continuous
+}
+
+enum KeyframeSide: Sendable {
+    case incoming, outgoing
+}
+
+/// The choices in the interpolation menu.
+enum KeyframeStyle: String, CaseIterable, Identifiable {
+    case linear, bezier, continuousBezier, autoBezier, hold
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .linear: "Linear"
+        case .bezier: "Bezier"
+        case .continuousBezier: "Continuous Bezier"
+        case .autoBezier: "Auto Bezier"
+        case .hold: "Hold"
+        }
+    }
+}
+
+/// Everything about a keyframe that doesn't depend on the type of its value.
+struct KeyframeTiming: Equatable, Sendable {
+    var interpolationIn: KeyframeInterpolation
+    var interpolationOut: KeyframeInterpolation
+    var easeIn: [TemporalEase]
+    var easeOut: [TemporalEase]
+    var smoothing: KeyframeSmoothing?
+
+    func interpolation(_ side: KeyframeSide) -> KeyframeInterpolation {
+        side == .incoming ? interpolationIn : interpolationOut
+    }
+
+    func ease(_ side: KeyframeSide, component: Int) -> TemporalEase {
+        let list = side == .incoming ? easeIn : easeOut
+        return list.indices.contains(component) ? list[component] : list.last ?? .easy
+    }
+
+    mutating func setEases(_ eases: [TemporalEase], side: KeyframeSide) {
+        if side == .incoming {
+            easeIn = eases
+            interpolationIn = .bezier
+        } else {
+            easeOut = eases
+            interpolationOut = .bezier
+        }
+    }
+
+    mutating func applyEasyEase(incoming: Bool, outgoing: Bool) {
+        smoothing = nil
+        if incoming { setEases([.easy], side: .incoming) }
+        if outgoing { setEases([.easy], side: .outgoing) }
+    }
+}
+
 struct Keyframe<Value: AnimatableValue>: Codable, Equatable, Identifiable, Sendable {
     var id = UUID()
     /// Seconds.
@@ -24,6 +87,8 @@ struct Keyframe<Value: AnimatableValue>: Codable, Equatable, Identifiable, Senda
     /// One entry per component, or a single entry shared by all of them.
     var easeIn: [TemporalEase] = [.easy]
     var easeOut: [TemporalEase] = [.easy]
+    /// `nil` when each side is independent. Optional so that older projects still open.
+    var smoothing: KeyframeSmoothing?
     /// Motion path tangents, relative to `value`. Used only by spatial properties.
     var tangentIn: Value?
     var tangentOut: Value?
@@ -35,22 +100,21 @@ struct Keyframe<Value: AnimatableValue>: Codable, Equatable, Identifiable, Senda
         self.interpolationOut = interpolation
     }
 
-    func ease(in component: Int) -> TemporalEase {
-        easeIn.indices.contains(component) ? easeIn[component] : easeIn.last ?? .easy
-    }
-
-    func ease(out component: Int) -> TemporalEase {
-        easeOut.indices.contains(component) ? easeOut[component] : easeOut.last ?? .easy
+    var timing: KeyframeTiming {
+        get {
+            KeyframeTiming(interpolationIn: interpolationIn, interpolationOut: interpolationOut,
+                           easeIn: easeIn, easeOut: easeOut, smoothing: smoothing)
+        }
+        set {
+            interpolationIn = newValue.interpolationIn
+            interpolationOut = newValue.interpolationOut
+            easeIn = newValue.easeIn
+            easeOut = newValue.easeOut
+            smoothing = newValue.smoothing
+        }
     }
 
     mutating func applyEasyEase(in easeInSide: Bool = true, out easeOutSide: Bool = true) {
-        if easeInSide {
-            interpolationIn = .bezier
-            easeIn = [.easy]
-        }
-        if easeOutSide {
-            interpolationOut = .bezier
-            easeOut = [.easy]
-        }
+        timing.applyEasyEase(incoming: easeInSide, outgoing: easeOutSide)
     }
 }

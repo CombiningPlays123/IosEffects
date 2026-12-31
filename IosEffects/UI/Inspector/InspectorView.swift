@@ -30,6 +30,9 @@ struct InspectorView: View {
             }
         }
         .tint(theme.accent.color)
+        .sheet(item: Binding { model.expressionTarget } set: { model.expressionTarget = $0 }) { target in
+            ExpressionEditor(model: model, target: target)
+        }
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -51,11 +54,7 @@ private struct PropertyEditor: View {
         let time = layer.layerTime(at: model.time)
         HStack(spacing: 6) {
             StopwatchButton(model: model, layer: layer, property: property)
-            Text(property.title)
-                .font(.callout)
-                .foregroundStyle(theme.text.color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            PropertyMenu(model: model, layer: layer, property: property)
             Spacer(minLength: 0)
             ForEach(Array(property.values(in: layer, at: time).enumerated()), id: \.offset) { index, value in
                 ScrubbableNumber(
@@ -75,7 +74,7 @@ private struct PropertyEditor: View {
         let hasKeyframe = property.keyframes(in: layer).contains { abs($0.time - time) < 0.0005 }
         return Button {
             model.editLayer(layer.id, hasKeyframe ? "Remove Keyframe" : "Add Keyframe") {
-                property.toggleKeyframe(in: &$0, at: time)
+                property.modify(&$0) { $0.toggleKeyframe(at: time) }
             }
         } label: {
             Image(systemName: hasKeyframe ? "diamond.fill" : "diamond")
