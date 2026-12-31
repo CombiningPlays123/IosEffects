@@ -1,0 +1,98 @@
+import Metal
+
+enum EffectCategory: String, CaseIterable, Identifiable {
+    case blur, stylize, color, distort, generate, motion, keying, transition, utility
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .blur: "Blur & Sharpen"
+        case .stylize: "Stylize"
+        case .color: "Color"
+        case .distort: "Distort"
+        case .generate: "Generate"
+        case .motion: "Motion & Time"
+        case .keying: "Keying & Matte"
+        case .transition: "Transition"
+        case .utility: "Utility"
+        }
+    }
+}
+
+/// What an effect is called, what can be adjusted, and how it draws. Each effect has its own Swift file,
+/// next to a `.metal` file with its shaders.
+struct EffectDefinition: Identifiable {
+    var id: String
+    var title: String
+    var category: EffectCategory
+    var parameters: [EffectParameter]
+    /// Extra transparent border the effect needs around the layer, in layer pixels.
+    var padding: @MainActor (EffectValues) -> Double = { _ in 0 }
+    var render: @MainActor (EffectContext) -> MTLTexture
+
+    init(_ id: String, _ title: String, _ category: EffectCategory, _ parameters: [EffectParameter],
+         padding: @escaping @MainActor (EffectValues) -> Double = { _ in 0 },
+         render: @escaping @MainActor (EffectContext) -> MTLTexture) {
+        self.id = id
+        self.title = title
+        self.category = category
+        self.parameters = parameters
+        self.padding = padding
+        self.render = render
+    }
+
+    /// A single-pass effect. The shader gets each parameter as one `float4`, in order.
+    init(_ id: String, _ title: String, _ category: EffectCategory, _ parameters: [EffectParameter],
+         padding: @escaping @MainActor (EffectValues) -> Double = { _ in 0 }, shader: String) {
+        self.init(id, title, category, parameters, padding: padding) { $0.run(shader, [$0.input], $0.values.packed) }
+    }
+}
+
+/// An effect's parameters at one moment, with keyframes and expressions applied.
+struct EffectValues {
+    private let numbers: [String: SIMD4<Double>]
+    private let curves: [String: [Vec2]]
+    private let layers: [String: UUID]
+    /// Every parameter in order, ready for a shader.
+    let packed: [SIMD4<Float>]
+
+    init(_ effect: EffectInstance, definition: EffectDefinition, layer: Layer, layerSize: CGSize,
+         geometry: LayerGeometry) {
+        var numbers: [String: SIMD4<Double>] = [:]
+        var curves: [String: [Vec2]] = [:]
+        var layers: [String: UUID] = [:]
+        for parameter in definition.parameters {
+            var result = SIMD4<Double>.zero
+            switch effect.values[parameter.id] ?? parameter.defaultValue(layerSize: layerSize) {
+            case .number(let property):
+                result.x = geometry.value(property, of: layer)
+                // Expressions can produce anything, so hold results to what the shader expects.
+                if case .number(_, let range, _, _) = parameter.kind { result.x = result.x.clamped(to: range) }
+            case .point(let property):
+                let point = geometry.value(property, of: layer)
+                result = SIMD4(point.x, point.y, 0, 0)
+            case .color(let property):
+                let color = geometry.value(property, of: layer)
+                result = SIMD4(color.r, color.g, color.b, color.a)
+            case .toggle(let isOn): result.x = isOn ? 1 : 0
+            case .choice(let index): result.x = Double(index)
+            case .layer(let id): layers[parameter.id] = id
+            case .curve(let points): curves[parameter.id] = points
+            }
+            numbers[parameter.id] = result
+        }
+        self.numbers = numbers
+        self.curves = curves
+        self.layers = layers
+        packed = definition.parameters.map { SIMD4<Float>(numbers[$0.id] ?? .zero) }
+    }
+
+    func number(_ id: String) -> Double { numbers[id]?.x ?? 0 }
+    func point(_ id: String) -> SIMD2<Double> { numbers[id].map { SIMD2($0.x, $0.y) } ?? .zero }
+    func color(_ id: String) -> SIMD4<Float> { SIMD4<Float>(numbers[id] ?? .zero) }
+    func isOn(_ id: String) -> Bool { number(id) != 0 }
+    func choice(_ id: String) -> Int { Int(number(id)) }
+    func curve(_ id: String) -> [Vec2] { curves[id] ?? [] }
+    func layer(_ id: String) -> UUID? { layers[id] }
+}

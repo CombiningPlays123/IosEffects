@@ -19,6 +19,10 @@ struct Layer: Codable, Equatable, Identifiable, Sendable {
     var hasMotionBlur = false
     /// Distance in pixels from a camera layer to the plane shown at 100% size. Unused by other layers.
     var cameraZoom = AnimatableProperty(1500.0)
+    /// Applied from first to last.
+    var effects: [EffectInstance] = []
+    /// When set, maps layer seconds to seconds in the layer's source.
+    var timeRemap: AnimatableProperty<Double>?
 
     func isActive(at time: Double) -> Bool {
         // The tolerance keeps rounding from hiding a layer on its first frame.
@@ -47,6 +51,8 @@ extension Layer {
         isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? isLocked
         hasMotionBlur = try c.decodeIfPresent(Bool.self, forKey: .hasMotionBlur) ?? hasMotionBlur
         cameraZoom = try c.decodeIfPresent(AnimatableProperty<Double>.self, forKey: .cameraZoom) ?? cameraZoom
+        effects = try c.decodeIfPresent([EffectInstance].self, forKey: .effects) ?? []
+        timeRemap = try c.decodeIfPresent(AnimatableProperty<Double>.self, forKey: .timeRemap)
     }
 }
 

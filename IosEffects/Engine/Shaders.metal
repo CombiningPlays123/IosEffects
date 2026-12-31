@@ -8,6 +8,7 @@ struct QuadUniforms {
     float4 color;      // straight alpha; used when untextured
     float2 size;       // layer pixels
     float2 padding;    // extra border, in layer pixels, that gives edges room to fade
+    float2 origin;     // layer position of the top left corner
     float opacity;
     uint isTextured;
 };
@@ -21,7 +22,7 @@ vertex QuadVertex quadVertex(uint id [[vertex_id]], constant QuadUniforms &u [[b
     float2 corner = float2(id & 1, id >> 1);
     float2 point = corner * (u.size + 2 * u.padding) - u.padding;
     QuadVertex out;
-    out.position = u.matrix * float4(point, 0, 1);
+    out.position = u.matrix * float4(point + u.origin, 0, 1);
     out.uv = point / u.size;
     return out;
 }

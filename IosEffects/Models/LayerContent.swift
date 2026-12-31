@@ -17,6 +17,9 @@ enum LayerContent: Codable, Hashable, Sendable {
         }
     }
 
+    /// Nulls and cameras have no picture to change.
+    var supportsEffects: Bool { isDrawable || self == .adjustment }
+
     var symbolName: String {
         switch self {
         case .solid: "square.fill"

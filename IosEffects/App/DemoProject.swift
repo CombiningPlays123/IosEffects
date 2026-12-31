@@ -64,6 +64,11 @@ enum DemoProject {
         switch screen {
         case "inspector":
             return true
+        case "effects":
+            model.addEffect(.deepGlow, to: layer.id)
+            model.addEffect(.curves, to: layer.id)
+            model.addEffect(.rgbSplit, to: model.composition.layers[1].id)
+            return true
         case "expression":
             model.expressionTarget = PropertyReference(layerID: layer.id, propertyID: "rotationZ")
             return true

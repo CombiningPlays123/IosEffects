@@ -7,16 +7,20 @@ final class Renderer {
     static let workingFormat = MTLPixelFormat.rgba16Float
     static let outputFormat = MTLPixelFormat.bgra8Unorm
     /// Precomps nested deeper than this are skipped, which also stops a comp that contains itself.
-    private static let maxNesting = 16
+    static let maxNesting = 16
     private static let motionBlurSamples = 16
     /// Fraction of a frame the shutter stays open: 180 degrees.
     private static let shutter = 0.5
 
     let device: MTLDevice
     let queue: MTLCommandQueue
-    private let pool: TexturePool
+    let pool: TexturePool
     private let rasterizer: SourceRasterizer
-    private let quadPipeline: MTLRenderPipelineState
+    let quadPipeline: MTLRenderPipelineState
+    let adjustmentPipeline: MTLRenderPipelineState
+    private let library: MTLLibrary
+    /// Built the first time an effect needs them. `nil` records a shader that failed to load.
+    private var effectPipelines: [String: MTLRenderPipelineState?] = [:]
     private let accumulatePipeline: MTLRenderPipelineState
     private let blendPipeline: MTLRenderPipelineState
     private let resolvePipeline: MTLRenderPipelineState
@@ -28,25 +32,15 @@ final class Renderer {
 
         func pipeline(_ vertex: String, _ fragment: String, format: MTLPixelFormat,
                       blending: MTLBlendFactor?) -> MTLRenderPipelineState? {
-            let descriptor = MTLRenderPipelineDescriptor()
-            descriptor.vertexFunction = library.makeFunction(name: vertex)
-            descriptor.fragmentFunction = library.makeFunction(name: fragment)
-            let attachment = descriptor.colorAttachments[0]!
-            attachment.pixelFormat = format
-            if let destination = blending {
-                attachment.isBlendingEnabled = true
-                attachment.sourceRGBBlendFactor = .one
-                attachment.sourceAlphaBlendFactor = .one
-                attachment.destinationRGBBlendFactor = destination
-                attachment.destinationAlphaBlendFactor = destination
-            }
-            return try? device.makeRenderPipelineState(descriptor: descriptor)
+            Self.makePipeline(library, vertex, fragment, format: format, blending: blending)
         }
 
         guard let quad = pipeline("quadVertex", "quadFragment", format: Self.workingFormat,
                                   blending: .oneMinusSourceAlpha),
               let accumulate = pipeline("quadVertex", "quadFragment", format: Self.workingFormat, blending: .one),
               let blend = pipeline("screenVertex", "blendFragment", format: Self.workingFormat, blending: nil),
+              let adjustment = pipeline("screenVertex", "adjustmentFragment", format: Self.workingFormat,
+                                        blending: nil),
               let resolve = pipeline("screenVertex", "resolveFragment", format: Self.outputFormat, blending: nil)
         else { return nil }
 
@@ -54,17 +48,47 @@ final class Renderer {
         self.queue = queue
         pool = TexturePool(device: device)
         rasterizer = SourceRasterizer(device: device, queue: queue)
+        self.library = library
         quadPipeline = quad
+        adjustmentPipeline = adjustment
         accumulatePipeline = accumulate
         blendPipeline = blend
         resolvePipeline = resolve
+    }
+
+    private static func makePipeline(_ library: MTLLibrary, _ vertex: String, _ fragment: String,
+                                     format: MTLPixelFormat, blending: MTLBlendFactor?) -> MTLRenderPipelineState? {
+        guard let vertexFunction = library.makeFunction(name: vertex),
+              let fragmentFunction = library.makeFunction(name: fragment) else { return nil }
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = vertexFunction
+        descriptor.fragmentFunction = fragmentFunction
+        let attachment = descriptor.colorAttachments[0]!
+        attachment.pixelFormat = format
+        if let destination = blending {
+            attachment.isBlendingEnabled = true
+            attachment.sourceRGBBlendFactor = .one
+            attachment.sourceAlphaBlendFactor = .one
+            attachment.destinationRGBBlendFactor = destination
+            attachment.destinationAlphaBlendFactor = destination
+        }
+        return try? library.device.makeRenderPipelineState(descriptor: descriptor)
+    }
+
+    func effectPipeline(_ shader: String) -> MTLRenderPipelineState? {
+        if let known = effectPipelines[shader] { return known }
+        let pipeline = Self.makePipeline(library, "screenVertex", shader, format: Self.workingFormat, blending: nil)
+        assert(pipeline != nil, "Missing shader \(shader)")
+        effectPipelines[shader] = .some(pipeline)
+        return pipeline
     }
 
     /// Encodes one finished frame. The caller commits the buffer and owns the texture.
     func renderFrame(of compositionID: UUID, in project: Project, at time: Double, scale: Double,
                      showsBackground: Bool, using buffer: MTLCommandBuffer) -> MTLTexture? {
         guard let composition = project.composition(compositionID),
-              let frame = render(composition, in: project, at: time, scale: scale, nesting: 0, using: buffer)
+              let frame = renderStack(in: RenderScope(project: project, composition: composition, time: time,
+                                                      scale: scale, nesting: 0, buffer: buffer))
         else { return nil }
         defer { pool.give(frame) }
 
@@ -94,26 +118,50 @@ final class Renderer {
 
     // MARK: Layer tree
 
-    private struct DrawItem {
+    /// One composition being drawn at one moment.
+    struct RenderScope {
+        var project: Project
+        var composition: Composition
+        var time: Double
+        var scale: Double
+        var nesting: Int
+        var buffer: MTLCommandBuffer
+
+        var geometry: LayerGeometry { LayerGeometry(composition: composition, time: time) }
+
+        /// The same composition at another time. Counts as nested so that chains of time effects end.
+        func moved(by seconds: Double) -> RenderScope {
+            var copy = self
+            copy.time += seconds
+            copy.nesting += 1
+            return copy
+        }
+    }
+
+    struct DrawItem {
         var layer: Layer
         var size: SIMD2<Double>
+        /// Layer position of the picture's top left corner.
+        var origin = SIMD2<Double>.zero
         var color: RGBA?
         var texture: MTLTexture?
-        /// Precomp frames go back to the pool after compositing.
+        /// Pooled textures go back after compositing.
         var isPooled = false
     }
 
-    private func render(_ composition: Composition, in project: Project, at time: Double, scale: Double,
-                        nesting: Int, using buffer: MTLCommandBuffer) -> MTLTexture? {
-        guard nesting < Self.maxNesting else { return nil }
-        let width = max(Int((Double(composition.settings.width) * scale).rounded()), 1)
-        let height = max(Int((Double(composition.settings.height) * scale).rounded()), 1)
-        let geometry = LayerGeometry(composition: composition, time: time)
+    /// Draws a composition's layers, or only those below `limit`.
+    func renderStack(in scope: RenderScope, below limit: UUID? = nil) -> MTLTexture? {
+        guard scope.nesting < Self.maxNesting else { return nil }
+        let settings = scope.composition.settings
+        let width = max(Int((Double(settings.width) * scope.scale).rounded()), 1)
+        let height = max(Int((Double(settings.height) * scope.scale).rounded()), 1)
+        let geometry = scope.geometry
+        let buffer = scope.buffer
 
-        // Nested compositions need render passes of their own, so prepare every source before compositing.
-        let items = drawOrder(of: composition, geometry: geometry).compactMap {
-            makeItem(for: $0, in: project, composition: composition, at: time, scale: scale,
-                     nesting: nesting, using: buffer)
+        // Sources need render passes of their own, so prepare every one before compositing.
+        let items = drawOrder(of: scope.composition, geometry: geometry, below: limit).compactMap { layer -> DrawItem? in
+            guard let source = makeSource(for: layer, in: scope) else { return nil }
+            return layer.hasActiveEffects && layer.content != .adjustment ? applyEffects(to: source, in: scope) : source
         }
         guard var canvas = pool.take(width: width, height: height),
               var encoder = makeEncoder(canvas, load: .clear, using: buffer) else { return nil }
@@ -121,17 +169,23 @@ final class Renderer {
         for item in items {
             defer { if item.isPooled, let texture = item.texture { pool.give(texture) } }
             let layer = item.layer
-            if layer.blendMode == .normal && !layer.hasMotionBlur {
+            let isAdjustment = layer.content == .adjustment
+            if layer.blendMode == .normal && !layer.hasMotionBlur && !isAdjustment {
                 encoder.setRenderPipelineState(quadPipeline)
-                draw(item, geometry: geometry, weight: 1, scale: scale, with: encoder)
+                draw(item, geometry: geometry, weight: 1, scale: scope.scale, with: encoder)
                 continue
             }
 
-            // Everything else is drawn alone first, then blended with what's below it.
+            // Everything else is drawn alone first, then combined with what's below it.
             encoder.endEncoding()
-            if let isolated = pool.take(width: width, height: height),
-               let blended = pool.take(width: width, height: height) {
-                drawIsolated(item, on: isolated, composition: composition, time: time, scale: scale, using: buffer)
+            if isAdjustment {
+                if let adjusted = applyAdjustment(item, to: canvas, in: scope) {
+                    pool.give(canvas)
+                    canvas = adjusted
+                }
+            } else if let isolated = pool.take(width: width, height: height),
+                      let blended = pool.take(width: width, height: height) {
+                drawIsolated(item, on: isolated, in: scope)
                 blend(isolated, over: canvas, mode: layer.blendMode, to: blended, using: buffer)
                 pool.give(isolated)
                 pool.give(canvas)
@@ -145,10 +199,12 @@ final class Renderer {
     }
 
     /// Bottom to top. Runs of neighboring 3D layers are sorted far to near.
-    private func drawOrder(of composition: Composition, geometry: LayerGeometry) -> [Layer] {
+    private func drawOrder(of composition: Composition, geometry: LayerGeometry, below limit: UUID?) -> [Layer] {
         let hasSolo = composition.layers.contains { $0.isSolo }
-        let visible = composition.layers.reversed().filter {
-            $0.content.isDrawable && $0.isVisible && $0.isActive(at: geometry.time) && (!hasSolo || $0.isSolo)
+        let first = composition.layers.firstIndex { $0.id == limit }.map { $0 + 1 } ?? 0
+        let visible = composition.layers[first...].reversed().filter {
+            ($0.content.isDrawable || ($0.content == .adjustment && $0.hasActiveEffects))
+                && $0.isVisible && $0.isActive(at: geometry.time) && (!hasSolo || $0.isSolo)
         }
         var result: [Layer] = []
         var run: [(offset: Int, depth: Double, layer: Layer)] = []
@@ -158,7 +214,7 @@ final class Renderer {
             run.removeAll()
         }
         for (offset, layer) in visible.enumerated() {
-            if layer.transform.is3D {
+            if layer.transform.is3D && layer.content != .adjustment {
                 run.append((offset, geometry.depth(of: layer), layer))
             } else {
                 flush()
@@ -169,17 +225,23 @@ final class Renderer {
         return result
     }
 
-    private func makeItem(for layer: Layer, in project: Project, composition: Composition, at time: Double,
-                          scale: Double, nesting: Int, using buffer: MTLCommandBuffer) -> DrawItem? {
-        guard let size = project.size(of: layer, in: composition) else { return nil }
+    /// The layer's own picture, before effects.
+    func makeSource(for layer: Layer, in scope: RenderScope) -> DrawItem? {
+        guard let size = scope.project.size(of: layer, in: scope.composition) else { return nil }
         var item = DrawItem(layer: layer, size: SIMD2(Double(size.width), Double(size.height)))
         switch layer.content {
+        case .adjustment, .null, .camera:
+            break
         case .solid(let color, _, _):
             item.color = color
         case .precomp(let id):
-            guard let nested = project.composition(id),
-                  let texture = render(nested, in: project, at: layer.layerTime(at: time), scale: scale,
-                                       nesting: nesting + 1, using: buffer) else { return nil }
+            guard let nested = scope.project.composition(id) else { return nil }
+            var inner = scope
+            inner.composition = nested
+            inner.nesting += 1
+            inner.time = layer.layerTime(at: scope.time)
+            if let remap = layer.timeRemap { inner.time = scope.geometry.value(remap, of: layer) }
+            guard let texture = renderStack(in: inner) else { return nil }
             item.texture = texture
             item.isPooled = true
         default:
@@ -189,17 +251,16 @@ final class Renderer {
         return item
     }
 
-    private func drawIsolated(_ item: DrawItem, on target: MTLTexture, composition: Composition, time: Double,
-                              scale: Double, using buffer: MTLCommandBuffer) {
-        guard let encoder = makeEncoder(target, load: .clear, using: buffer) else { return }
+    func drawIsolated(_ item: DrawItem, on target: MTLTexture, in scope: RenderScope) {
+        guard let encoder = makeEncoder(target, load: .clear, using: scope.buffer) else { return }
         let samples = item.layer.hasMotionBlur ? Self.motionBlurSamples : 1
         encoder.setRenderPipelineState(samples > 1 ? accumulatePipeline : quadPipeline)
         for index in 0..<samples {
             // Spread across the open shutter, centered on the frame.
             let offset = samples > 1 ? (Double(index) + 0.5) / Double(samples) - 0.5 : 0
-            let sampleTime = time + offset * Self.shutter / composition.settings.frameRate
-            draw(item, geometry: LayerGeometry(composition: composition, time: sampleTime),
-                 weight: 1 / Double(samples), scale: scale, with: encoder)
+            let sampleTime = scope.time + offset * Self.shutter / scope.composition.settings.frameRate
+            draw(item, geometry: LayerGeometry(composition: scope.composition, time: sampleTime),
+                 weight: 1 / Double(samples), scale: scope.scale, with: encoder)
         }
         encoder.endEncoding()
     }
@@ -210,6 +271,7 @@ final class Renderer {
         var color: SIMD4<Float>
         var size: SIMD2<Float>
         var padding: SIMD2<Float>
+        var origin: SIMD2<Float>
         var opacity: Float
         var isTextured: UInt32
     }
@@ -218,29 +280,36 @@ final class Renderer {
                       with encoder: MTLRenderCommandEncoder) {
         let layer = item.layer
         let screen = geometry.screenMatrix(for: layer)
-        let toClip = double4x4(rows: [
-            SIMD4(2 / geometry.size.x, 0, 0, -1),
-            SIMD4(0, -2 / geometry.size.y, 0, 1),
+        // Two output pixels, measured in layer pixels.
+        func padding(_ column: SIMD4<Double>) -> Double {
+            let perspective = max(abs(screen[3].w), 1e-6)
+            let magnification = length(SIMD2(column.x, column.y)) / perspective * scale
+            return min(2 / max(magnification, 1e-4), 10_000)
+        }
+        let opacity = geometry.value(layer.transform.opacity, of: layer) / 100
+        drawQuad(item, matrix: Self.toClip(geometry.size) * screen, padding: SIMD2(padding(screen[0]), padding(screen[1])),
+                 opacity: opacity.clamped(to: 0...1) * weight, with: encoder)
+    }
+
+    /// Pixels with the origin at the top left to Metal's clip space.
+    static func toClip(_ size: SIMD2<Double>) -> double4x4 {
+        double4x4(rows: [
+            SIMD4(2 / size.x, 0, 0, -1),
+            SIMD4(0, -2 / size.y, 0, 1),
             SIMD4(0, 0, 1, 0),
             SIMD4(0, 0, 0, 1)
         ])
-        let matrix = toClip * screen
-        // Two output pixels, measured in layer pixels.
-        func padding(_ column: SIMD4<Double>) -> Float {
-            let perspective = max(abs(screen[3].w), 1e-6)
-            let magnification = length(SIMD2(column.x, column.y)) / perspective * scale
-            return Float(min(2 / max(magnification, 1e-4), 10_000))
-        }
+    }
+
+    func drawQuad(_ item: DrawItem, matrix: double4x4, padding: SIMD2<Double>, opacity: Double,
+                  with encoder: MTLRenderCommandEncoder) {
         let color = item.color ?? .white
-        let opacity = geometry.value(layer.transform.opacity, of: layer) / 100
         var uniforms = QuadUniforms(
             matrix: float4x4(SIMD4<Float>(matrix[0]), SIMD4<Float>(matrix[1]),
                              SIMD4<Float>(matrix[2]), SIMD4<Float>(matrix[3])),
             color: SIMD4(Float(color.r), Float(color.g), Float(color.b), Float(color.a)),
-            size: SIMD2<Float>(item.size),
-            padding: SIMD2(padding(screen[0]), padding(screen[1])),
-            opacity: Float(opacity.clamped(to: 0...1) * weight),
-            isTextured: item.texture == nil ? 0 : 1)
+            size: SIMD2<Float>(item.size), padding: SIMD2<Float>(padding), origin: SIMD2<Float>(item.origin),
+            opacity: Float(opacity), isTextured: item.texture == nil ? 0 : 1)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<QuadUniforms>.stride, index: 0)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<QuadUniforms>.stride, index: 0)
         // Solids don't sample a texture, but the shader still needs one bound.
@@ -248,10 +317,20 @@ final class Renderer {
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
     }
 
+    /// A full-frame pass with no parameters.
+    func drawScreen(_ pipeline: MTLRenderPipelineState, _ textures: [MTLTexture], to target: MTLTexture,
+                    using buffer: MTLCommandBuffer) {
+        guard let encoder = makeEncoder(target, load: .dontCare, using: buffer) else { return }
+        encoder.setRenderPipelineState(pipeline)
+        for (index, texture) in textures.enumerated() { encoder.setFragmentTexture(texture, index: index) }
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
+    }
+
     private lazy var placeholder: MTLTexture? = device.makeTexture(descriptor: .texture2DDescriptor(
         pixelFormat: .bgra8Unorm, width: 1, height: 1, mipmapped: false))
 
-    private func blend(_ source: MTLTexture, over backdrop: MTLTexture, mode: BlendMode, to target: MTLTexture,
+    func blend(_ source: MTLTexture, over backdrop: MTLTexture, mode: BlendMode, to target: MTLTexture,
                        using buffer: MTLCommandBuffer) {
         guard let encoder = makeEncoder(target, load: .dontCare, using: buffer) else { return }
         var mode = mode.shaderIndex
@@ -263,7 +342,7 @@ final class Renderer {
         encoder.endEncoding()
     }
 
-    private func makeEncoder(_ target: MTLTexture, load: MTLLoadAction,
+    func makeEncoder(_ target: MTLTexture, load: MTLLoadAction,
                              using buffer: MTLCommandBuffer) -> MTLRenderCommandEncoder? {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = target

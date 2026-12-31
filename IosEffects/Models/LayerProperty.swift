@@ -5,6 +5,7 @@ struct LayerProperty: Identifiable {
     enum Reference {
         case number(WritableKeyPath<Layer, AnimatableProperty<Double>>)
         case vector(WritableKeyPath<Layer, AnimatableProperty<Vec3>>)
+        case color(WritableKeyPath<Layer, AnimatableProperty<RGBA>>)
     }
 
     var id: String
@@ -21,6 +22,7 @@ struct LayerProperty: Identifiable {
         switch reference {
         case .number(let path): layer[keyPath: path]
         case .vector(let path): layer[keyPath: path]
+        case .color(let path): layer[keyPath: path]
         }
     }
 
@@ -30,6 +32,7 @@ struct LayerProperty: Identifiable {
         switch (reference, property) {
         case (.number(let path), let property as AnimatableProperty<Double>): layer[keyPath: path] = property
         case (.vector(let path), let property as AnimatableProperty<Vec3>): layer[keyPath: path] = property
+        case (.color(let path), let property as AnimatableProperty<RGBA>): layer[keyPath: path] = property
         default: assertionFailure("A property can't change type")
         }
     }
@@ -93,5 +96,7 @@ extension Layer {
 }
 
 extension Layer {
-    func property(_ id: String) -> LayerProperty? { properties.first { $0.id == id } }
+    func property(_ id: String) -> LayerProperty? {
+        (id.hasPrefix("fx.") ? effectProperties : properties).first { $0.id == id }
+    }
 }

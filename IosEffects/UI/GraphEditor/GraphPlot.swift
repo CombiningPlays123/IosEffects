@@ -186,6 +186,7 @@ struct GraphPlot: View {
         let offset = model.snap(scale.duration(of: translation.width))
         let selection = model.selectedKeyframes
         let limits = property.range
+        let precision = property.scrubStep < 0.1 ? 1000.0 : 10
         var y = axis.y(of: point.value) + translation.height
         if model.snapsInGraph {
             let others = content.points.filter { $0.id != point.id && $0.component == point.component }
@@ -201,7 +202,7 @@ struct GraphPlot: View {
                     for keyframe in property.summaries where ids.contains(keyframe.id) {
                         guard keyframe.values.indices.contains(point.component) else { continue }
                         var values = keyframe.values
-                        let value = (((values[point.component] + change) * 10).rounded() / 10).clamped(to: limits)
+                        let value = (((values[point.component] + change) * precision).rounded() / precision).clamped(to: limits)
                         let count = property.isSpatial ? 0 : values.count
                         for component in keyframe.components(matching: point.component, of: count) + [point.component] {
                             values[component] = value

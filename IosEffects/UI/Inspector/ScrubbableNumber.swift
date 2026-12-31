@@ -16,8 +16,11 @@ struct ScrubbableNumber: View {
     @State private var isTyping = false
     @State private var text = ""
 
+    /// Small steps need more decimals.
+    private var digits: Int { step < 0.01 ? 3 : step < 0.1 ? 2 : 1 }
+
     private var formatted: String {
-        value.formatted(.number.precision(.fractionLength(0...1)).grouping(.never))
+        value.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never))
     }
 
     var body: some View {
@@ -65,7 +68,8 @@ struct ScrubbableNumber: View {
     private func scrub(_ gesture: PanGesture) {
         if gesture.phase == .began { valueAtStart = value }
         let moved = valueAtStart + gesture.translation.width * step
-        onChange((moved * 10).rounded() / 10)
+        let precision = pow(10, Double(digits))
+        onChange((moved * precision).rounded() / precision)
         if gesture.phase == .ended { onEnd() }
     }
 }

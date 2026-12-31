@@ -40,7 +40,7 @@ private struct GraphSidebar: View {
     var body: some View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(layer.properties.filter { $0.isAnimated(in: layer) }) { option in
+                ForEach(layer.timelineProperties.filter { $0.isAnimated(in: layer) }) { option in
                     Button {
                         model.graphPropertyID = option.id
                         model.selectedKeyframes = []

@@ -107,7 +107,7 @@ extension EditorModel {
     /// The animated property on show: the chosen one, or the selected layer's first.
     var graphProperty: LayerProperty? {
         guard let layer = selectedLayer else { return nil }
-        let animated = layer.properties.filter { $0.isAnimated(in: layer) }
+        let animated = layer.timelineProperties.filter { $0.isAnimated(in: layer) }
         return animated.first { $0.id == graphPropertyID } ?? animated.first
     }
 
@@ -135,6 +135,7 @@ extension EditorModel {
         let result = switch found.property.reference {
         case .number(let path): run(found.layer[keyPath: path])
         case .vector(let path): run(found.layer[keyPath: path])
+        case .color(let path): run(found.layer[keyPath: path])
         }
         return result.map { Array($0.prefix(found.property.componentCount)) }
     }

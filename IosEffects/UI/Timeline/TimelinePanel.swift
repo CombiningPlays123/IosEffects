@@ -101,7 +101,7 @@ struct TimelinePanel: View {
                              showInspector: { showsInspector = true },
                              scroll: { offset = $0 })
                     if expandedLayers.contains(layer.id) {
-                        ForEach(layer.properties) { property in
+                        ForEach(layer.timelineProperties) { property in
                             PropertyRow(model: model, layer: layer, property: property, scale: scale,
                                         scroll: { offset = $0 })
                         }

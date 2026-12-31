@@ -14,7 +14,7 @@ final class TexturePool {
             return free.remove(at: index)
         }
         // A new size means the old ones are probably finished with.
-        if free.count > 8 { free.removeAll() }
+        if free.count > 24 { free.removeAll() }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: Renderer.workingFormat, width: width, height: height, mipmapped: false)
         descriptor.usage = [.renderTarget, .shaderRead]

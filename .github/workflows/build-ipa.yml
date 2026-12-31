@@ -38,7 +38,8 @@ jobs:
           sys.exit("No iPhone simulator available on this runner")
           ')
           echo "Simulator: $UDID"
-          xcodebuild test \
+          mkdir -p screenshots
+          TEST_RUNNER_GALLERY="$PWD/screenshots" xcodebuild test \
             -project IosEffects.xcodeproj -scheme IosEffects \
             -destination "platform=iOS Simulator,id=$UDID" \
             -derivedDataPath build/DerivedData \
@@ -47,10 +48,9 @@ jobs:
       - name: Take screenshots
         run: |
           APP=build/DerivedData/Build/Products/Debug-iphonesimulator/IosEffects.app
-          mkdir screenshots
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP"
-          for SCREEN in editor inspector graph-value graph-speed expression home; do
+          for SCREEN in editor inspector effects graph-value graph-speed expression home; do
             ARGS=(-demo "$SCREEN")
             [ "$SCREEN" = home ] && ARGS=()
             xcrun simctl launch --terminate-running-process "$UDID" com.sebastianyu.iosEffects "${ARGS[@]}"
