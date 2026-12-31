@@ -217,6 +217,110 @@ final class EffectTests: XCTestCase {
         assertClose(try await pixel(project(layer), x: 20, y: 20), [0, 0, 0, 0])
     }
 
+    /// A composition whose white square jumps from left to right halfway through its one second.
+    private func movingProject(_ change: (inout Layer) -> Void) -> Project {
+        var square = solid(0xFFFFFF, size: 10, at: 20)
+        square.transform.position.insert(Keyframe(time: 0, value: Vec3(x: 5, y: 20), interpolation: .hold))
+        square.transform.position.insert(Keyframe(time: 0.5, value: Vec3(x: 35, y: 20), interpolation: .hold))
+        let nested = Composition(name: "Inner", settings: CompositionSettings(width: 40, height: 40, duration: 1),
+                                 layers: [square])
+        var layer = solid(0)
+        layer.content = .precomp(compositionID: nested.id)
+        change(&layer)
+        var result = project(layer)
+        result.compositions.append(nested)
+        return result
+    }
+
+    func testEchoShowsEarlierFrames() async throws {
+        let p = movingProject {
+            $0.effects = [effect(.echo, ["time": -0.3, "count": 1, "intensity": 0.5])]
+        }
+        assertClose(try await pixel(p, x: 35, time: 0.6), [255, 255, 255, 255])
+        assertClose(try await pixel(p, x: 5, time: 0.6), [128, 128, 128, 128])
+        assertClose(try await pixel(p, x: 5, time: 0.9), [0, 0, 0, 0])
+    }
+
+    func testPosterizeTimeHoldsFrames() async throws {
+        let p = movingProject { $0.effects = [effect(.posterizeTime, ["rate": 1])] }
+        assertClose(try await pixel(p, x: 5, time: 0.8), [255, 255, 255, 255])
+        assertClose(try await pixel(p, x: 35, time: 0.8), [0, 0, 0, 0])
+    }
+
+    func testEchoOnAnAdjustmentLayer() async throws {
+        var p = movingProject { _ in }
+        var adjustment = solid(0)
+        adjustment.content = .adjustment
+        adjustment.effects = [effect(.echo, ["time": -0.3, "count": 1, "intensity": 0.5])]
+        p.compositions[0].layers.insert(adjustment, at: 0)
+        assertClose(try await pixel(p, x: 5, time: 0.6), [128, 128, 128, 128])
+    }
+
+    func testTimeRemap() async throws {
+        let p = movingProject { $0.timeRemap = SpeedRamp.reverse.remap(over: $0.layerTimeRange) }
+        assertClose(try await pixel(p, x: 35, time: 0.2), [255, 255, 255, 255])
+        assertClose(try await pixel(p, x: 5, time: 0.8), [255, 255, 255, 255])
+        XCTAssertEqual(p.compositions[0].layers[0].property("timeRemap")?.title, "Time Remap")
+    }
+
+    func testSpeedRampsCoverTheWholeSource() {
+        for ramp in SpeedRamp.allCases {
+            let map = ramp.remap(over: 1...5)
+            let ends = ramp == .reverse ? (5.0, 1.0) : (1.0, 5.0)
+            XCTAssertEqual(map.value(at: 1), ends.0, accuracy: 1e-6, ramp.title)
+            XCTAssertEqual(map.value(at: 5), ends.1, accuracy: 1e-6, ramp.title)
+            // Only Reverse ever runs backward.
+            let steps = stride(from: 1.0, through: 5, by: 0.05).map(map.value(at:))
+            if ramp != .reverse {
+                XCTAssertTrue(zip(steps, steps.dropFirst()).allSatisfy { $0 < $1 + 1e-9 }, ramp.title)
+            }
+        }
+    }
+
+    func testShakeRepeatsAndCanFillEdges() async throws {
+        var layer = solid(0xFFFFFF)
+        layer.effects = [effect(.shake, ["amplitudeX": 12, "amplitudeY": 12, "edges": 1])]
+        let p = project(layer)
+        assertClose(try await pixel(p, x: 0, y: 0, time: 0.33), [255, 255, 255, 255])
+        assertClose(try await pixel(p, x: 39, y: 39, time: 0.61), [255, 255, 255, 255])
+    }
+
+    // MARK: Presets
+
+    func testPresetsKeepTimingAndFitTheLayer() throws {
+        var move = AnimatableProperty(Vec3.zero)
+        move.insert(Keyframe(time: 2, value: Vec3(x: 50, y: 50)))
+        move.insert(Keyframe(time: 3, value: Vec3(x: 100, y: 100)))
+        var original = effect(.transform, size: 100)
+        original.values["position"] = .point(move)
+        let blur = effect(.gaussianBlur, ["radius": 10])
+        let preset = EffectPreset(name: "Test", saving: [original, blur], layerSize: CGSize(width: 100, height: 100))
+
+        let made = preset.makeEffects(layerSize: CGSize(width: 200, height: 50), at: 7)
+        guard case .point(let position) = made[0].values["position"], case .number(let radius) = made[1].values["radius"]
+        else { return XCTFail("Values changed type") }
+        XCTAssertEqual(position.keyframes.map(\.time), [7, 8])
+        XCTAssertEqual(position.keyframes[1].value, Vec3(x: 200, y: 50))
+        XCTAssertEqual(radius.baseValue, 20)
+        XCTAssertNotEqual(made[0].id, original.id)
+    }
+
+    func testPresetStore() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let store = PresetStore(directory: folder)
+        let preset = EffectPreset(name: "Mine", saving: [effect(.glow)], layerSize: CGSize(width: 40, height: 40))
+        try store.save(preset)
+        XCTAssertEqual(PresetStore(directory: folder).presets, [preset])
+        try store.delete(preset)
+        XCTAssertTrue(store.presets.isEmpty)
+    }
+
+    func testBuiltInPresets() {
+        XCTAssertGreaterThanOrEqual(BuiltInPresets.all.count, 15)
+        XCTAssertEqual(Set(BuiltInPresets.all.map(\.name)).count, BuiltInPresets.all.count)
+    }
+
     func testCurveSpline() {
         XCTAssertEqual(CurveSpline([Vec2(x: 0, y: 0), Vec2(x: 1, y: 1)]).value(at: 0.3), 0.3, accuracy: 1e-9)
         let bent = CurveSpline([Vec2(x: 0, y: 0), Vec2(x: 0.5, y: 0.8), Vec2(x: 1, y: 0.8)])
@@ -251,11 +355,16 @@ final class EffectTests: XCTestCase {
         "bulge": ["radiusX": 160, "radiusY": 160], "dropShadow": ["distance": 25]
     ]
 
-    /// Draws every effect once. CI keeps the pictures so they can be looked at.
+    /// Draws every effect and preset once. CI keeps the pictures so they can be looked at.
     func testEveryEffectRenders() async throws {
         let size = 360
-        var pictures: [EffectCategory: [(String, UIImage)]] = [:]
-        for definition in EffectLibrary.all {
+        var pictures: [String: [(String, UIImage)]] = [:]
+        let box = CGSize(width: size, height: size)
+        // Presets start a moment before the frame that's drawn, so their animation shows.
+        let samples = EffectLibrary.all.map {
+            ($0.category.rawValue, $0.title, [effect($0, Self.samples[$0.id] ?? [:], size: Double(size))])
+        } + BuiltInPresets.all.map { ("presets", $0.name, $0.makeEffects(layerSize: box, at: 0.85)) }
+        for (group, title, effects) in samples {
             var project = Project(name: "Gallery", settings: CompositionSettings(width: size, height: size, duration: 4))
             func layer(_ content: LayerContent, _ x: Double, _ y: Double) -> Layer {
                 let box = content.intrinsicSize ?? .zero
@@ -266,22 +375,26 @@ final class EffectTests: XCTestCase {
             func shape(_ kind: ShapeContent.Kind, _ side: Double, _ hex: UInt32) -> LayerContent {
                 .shape(ShapeContent(kind: kind, width: side, height: side, fill: RGBA(hex: hex)))
             }
+            var star = layer(shape(.star, 170, 0xFFC857), 120, 120)
+            // Movement for the time effects to pick up.
+            star.transform.position.insert(Keyframe(time: 0, value: Vec3(x: -80, y: 120)))
+            star.transform.position.insert(Keyframe(time: 2, value: Vec3(x: 320, y: 120)))
             let nested = Composition(name: "Picture", settings: project.compositions[0].settings, layers: [
                 layer(.text(TextContent(string: "Effect", fontSize: 80, color: .white)), 180, 270),
-                layer(shape(.star, 170, 0xFFC857), 120, 120), layer(shape(.ellipse, 150, 0xD6336C), 240, 140),
+                star, layer(shape(.ellipse, 150, 0xD6336C), 240, 140),
                 layer(shape(.roundedRectangle, 270, 0x2B59C3), 180, 180)
             ])
             project.compositions.append(nested)
             var picture = layer(.precomp(compositionID: nested.id), 180, 180)
             picture.transform = LayerTransform(anchorPoint: Vec3(x: 180, y: 180), position: Vec3(x: 180, y: 180))
-            picture.effects = [effect(definition, Self.samples[definition.id] ?? [:], size: Double(size))]
+            picture.effects = effects
             project.compositions[0].layers = [picture]
             project.compositions[0].settings.background = RGBA(hex: 0x30343C)
             let texture = try await render(project, time: 1, showsBackground: true)
-            pictures[definition.category, default: []].append((definition.title, try image(texture)))
+            pictures[group, default: []].append((title, try image(texture)))
         }
         guard let folder = ProcessInfo.processInfo.environment["GALLERY"] else { return }
-        for (category, items) in pictures {
+        for (group, items) in pictures {
             let columns = 4, side = 240
             let rows = (items.count + columns - 1) / columns
             let format = UIGraphicsImageRendererFormat()
@@ -296,7 +409,7 @@ final class EffectTests: XCTestCase {
                     ])
                 }
             }
-            try sheet.pngData()?.write(to: URL(fileURLWithPath: folder).appending(path: "fx-\(category.rawValue).png"))
+            try sheet.pngData()?.write(to: URL(fileURLWithPath: folder).appending(path: "fx-\(group).png"))
         }
     }
 

@@ -91,6 +91,10 @@ extension Layer {
             list.append(LayerProperty(id: "opacity", title: "Opacity", unit: "%",
                                       reference: .number(\.transform.opacity), scrubStep: 0.5, range: 0...100))
         }
+        if supportsTimeRemap && timeRemap != nil {
+            list.append(LayerProperty(id: "timeRemap", title: "Time Remap", unit: "s",
+                                      reference: .number(\.timeRemapProperty), scrubStep: 0.01, range: 0...100_000))
+        }
         return list
     }
 }

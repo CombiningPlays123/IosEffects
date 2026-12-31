@@ -14,6 +14,24 @@ struct LayerOptions: View {
                 }
                 Toggle("Motion blur", isOn: binding(\.hasMotionBlur, "Motion Blur"))
             }
+            if layer.supportsTimeRemap {
+                Toggle("Time remapping", isOn: Binding { layer.timeRemap != nil } set: { isOn in
+                    model.editLayer(layer.id, "Time Remapping") { $0.setTimeRemapped(isOn) }
+                })
+                HStack {
+                    Text("Speed ramp")
+                    Spacer()
+                    Menu("Choose") {
+                        ForEach(SpeedRamp.allCases) { ramp in
+                            Button(ramp.title) {
+                                model.editLayer(layer.id, "Speed Ramp") {
+                                    $0.timeRemap = ramp.remap(over: $0.layerTimeRange)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if layer.content != .camera {
                 Toggle("3D layer", isOn: binding(\.transform.is3D, "3D Layer"))
             }

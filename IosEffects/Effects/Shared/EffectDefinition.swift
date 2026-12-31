@@ -27,25 +27,30 @@ struct EffectDefinition: Identifiable {
     var title: String
     var category: EffectCategory
     var parameters: [EffectParameter]
+    /// A hint shown under the effect's name.
+    var note: String?
     /// Extra transparent border the effect needs around the layer, in layer pixels.
     var padding: @MainActor (EffectValues) -> Double = { _ in 0 }
     var render: @MainActor (EffectContext) -> MTLTexture
 
     init(_ id: String, _ title: String, _ category: EffectCategory, _ parameters: [EffectParameter],
+         note: String? = nil,
          padding: @escaping @MainActor (EffectValues) -> Double = { _ in 0 },
          render: @escaping @MainActor (EffectContext) -> MTLTexture) {
         self.id = id
         self.title = title
         self.category = category
         self.parameters = parameters
+        self.note = note
         self.padding = padding
         self.render = render
     }
 
     /// A single-pass effect. The shader gets each parameter as one `float4`, in order.
     init(_ id: String, _ title: String, _ category: EffectCategory, _ parameters: [EffectParameter],
+         note: String? = nil,
          padding: @escaping @MainActor (EffectValues) -> Double = { _ in 0 }, shader: String) {
-        self.init(id, title, category, parameters, padding: padding) { $0.run(shader, [$0.input], $0.values.packed) }
+        self.init(id, title, category, parameters, note: note, padding: padding) { $0.run(shader, [$0.input], $0.values.packed) }
     }
 }
 

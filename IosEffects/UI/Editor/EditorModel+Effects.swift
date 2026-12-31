@@ -9,6 +9,20 @@ extension EditorModel {
         }
     }
 
+    /// Adds a preset's effects, with their animation starting at the playhead.
+    func applyPreset(_ preset: EffectPreset, to layerID: UUID) {
+        guard let layer = composition.layer(layerID), layer.content.supportsEffects,
+              let size = project.size(of: layer, in: composition) else { return }
+        let effects = preset.makeEffects(layerSize: size, at: layer.layerTime(at: time))
+        editLayer(layerID, "Apply \(preset.name)") { $0.effects += effects }
+    }
+
+    func savePreset(named name: String, from layerID: UUID, in store: PresetStore = .shared) throws {
+        guard let layer = composition.layer(layerID), let size = project.size(of: layer, in: composition) else { return }
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        try store.save(EffectPreset(name: name.isEmpty ? "My Preset" : name, saving: layer.effects, layerSize: size))
+    }
+
     func removeEffect(_ id: UUID, from layerID: UUID) {
         editLayer(layerID, "Remove Effect") { $0.effects.removeAll { $0.id == id } }
     }

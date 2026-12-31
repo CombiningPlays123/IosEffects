@@ -65,9 +65,14 @@ enum DemoProject {
         case "inspector":
             return true
         case "effects":
-            model.addEffect(.deepGlow, to: layer.id)
+            model.addEffect(.shake, to: layer.id)
             model.addEffect(.curves, to: layer.id)
+            model.addEffect(.deepGlow, to: layer.id)
+            model.showsEffects = true
             model.addEffect(.rgbSplit, to: model.composition.layers[1].id)
+            return true
+        case "browser":
+            model.showsEffects = true
             return true
         case "expression":
             model.expressionTarget = PropertyReference(layerID: layer.id, propertyID: "rotationZ")

@@ -8,6 +8,9 @@ struct EffectStack: View {
     @Environment(\.theme) private var theme
     @State private var collapsed: Set<UUID> = []
     @State private var showsBrowser = false
+    @State private var isNamingPreset = false
+    @State private var presetName = ""
+    @State private var errorMessage: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -29,9 +32,37 @@ struct EffectStack: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(theme.accent.color)
+            if !layer.effects.isEmpty {
+                Button("Save as Preset", systemImage: "square.and.arrow.down") {
+                    presetName = ""
+                    isNamingPreset = true
+                }
+                .font(.footnote)
+                .frame(maxWidth: .infinity, minHeight: 34)
+            }
+        }
+        #if DEBUG
+        .onAppear { if DemoProject.screen == "browser" { showsBrowser = true } }
+        #endif
+        .alert("Save Preset", isPresented: $isNamingPreset) {
+            TextField("Name", text: $presetName)
+            Button("Save") {
+                do {
+                    try model.savePreset(named: presetName, from: layer.id)
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Couldn’t Save Preset", isPresented: Binding { errorMessage != nil } set: { _ in errorMessage = nil }) {
+            Button("OK") {}
+        } message: {
+            Text(errorMessage ?? "")
         }
         .sheet(isPresented: $showsBrowser) {
-            EffectsBrowser { model.addEffect($0, to: layer.id) }
+            EffectsBrowser(onPick: { model.addEffect($0, to: layer.id) },
+                           onPickPreset: { model.applyPreset($0, to: layer.id) })
         }
     }
 }
@@ -51,6 +82,9 @@ private struct EffectCard: View {
         VStack(alignment: .leading, spacing: 6) {
             header
             if !isCollapsed, let definition = effect.definition {
+                if let note = definition.note {
+                    Text(note).font(.caption).foregroundStyle(theme.secondaryText.color).padding(.leading, 34)
+                }
                 let curves = definition.parameters.filter { if case .curve = $0.kind { true } else { false } }
                 if !curves.isEmpty { CurveEditor(model: model, layer: layer, effect: effect, parameters: curves) }
                 ForEach(definition.parameters) {

@@ -3,7 +3,7 @@ extension EffectDefinition {
     static let forceMotionBlur = EffectDefinition("forceMotionBlur", "Force Motion Blur", .utility, [
         .number("samples", "Samples", 8, 2...32, step: 0.1),
         .number("shutter", "Shutter Angle", 180, 0...720, unit: "°", step: 1)
-    ]) { c in
+    ], note: innerMotionNote) { c in
         let count = Int(c.number("samples"))
         let shutter = c.number("shutter") / 360 / c.frameRate
         guard shutter > 0 else { return c.input }

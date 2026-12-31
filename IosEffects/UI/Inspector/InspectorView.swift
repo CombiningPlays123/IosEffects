@@ -16,14 +16,22 @@ struct InspectorView: View {
                     .foregroundStyle(theme.text.color)
                     .onSubmit(model.endGesture)
 
-                    section("Transform") {
-                        ForEach(layer.properties) { PropertyEditor(model: model, layer: layer, property: $0) }
-                    }
-                    ContentEditor(model: model, layer: layer)
                     if layer.content.supportsEffects {
-                        section("Effects") { EffectStack(model: model, layer: layer) }
+                        Picker("Show", selection: Binding { model.showsEffects } set: { model.showsEffects = $0 }) {
+                            Text("Layer").tag(false)
+                            Text(layer.effects.isEmpty ? "Effects" : "Effects (\(layer.effects.count))").tag(true)
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    section("Layer") { LayerOptions(model: model, layer: layer) }
+                    if model.showsEffects && layer.content.supportsEffects {
+                        EffectStack(model: model, layer: layer)
+                    } else {
+                        section("Transform") {
+                            ForEach(layer.properties) { PropertyEditor(model: model, layer: layer, property: $0) }
+                        }
+                        ContentEditor(model: model, layer: layer)
+                        section("Layer") { LayerOptions(model: model, layer: layer) }
+                    }
                 }
                 .padding(16)
                 .padding(.top, 8)

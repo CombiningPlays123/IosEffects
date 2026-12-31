@@ -123,8 +123,8 @@ extension Renderer {
         encoder.setFragmentBytes(&info, length: MemoryLayout<EffectInfo>.stride, index: 0)
         let parameters = parameters.isEmpty ? [.zero] : parameters
         encoder.setFragmentBytes(parameters, length: MemoryLayout<SIMD4<Float>>.stride * parameters.count, index: 1)
-        // Shaders declare two textures whether or not they use both.
-        for index in 0..<2 {
+        // Shaders declare three textures whether or not they use them.
+        for index in 0..<3 {
             encoder.setFragmentTexture(textures.indices.contains(index) ? textures[index] : textures.first, index: index)
         }
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)

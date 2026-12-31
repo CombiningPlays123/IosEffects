@@ -42,6 +42,7 @@ final class EditorModel {
     var snapsInGraph = true
     /// The property whose expression is being written.
     var expressionTarget: PropertyReference?
+    var showsEffects = false
     var isLooping = true
     /// Keeps Scale's proportions when one of its numbers changes.
     var linksScale = true

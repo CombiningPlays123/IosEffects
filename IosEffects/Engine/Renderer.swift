@@ -240,7 +240,10 @@ final class Renderer {
             inner.composition = nested
             inner.nesting += 1
             inner.time = layer.layerTime(at: scope.time)
-            if let remap = layer.timeRemap { inner.time = scope.geometry.value(remap, of: layer) }
+            if let remap = layer.timeRemap {
+                inner.time = scope.geometry.value(remap, of: layer)
+                    .clamped(to: 0...max(nested.settings.duration - 1 / nested.settings.frameRate, 0))
+            }
             guard let texture = renderStack(in: inner) else { return nil }
             item.texture = texture
             item.isPooled = true

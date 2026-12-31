@@ -23,7 +23,8 @@ struct EffectVertex {
 #define EFFECT(name) \
     fragment float4 name(EffectVertex in [[stage_in]], constant EffectInfo &info [[buffer(0)]], \
                          constant float4 *p [[buffer(1)]], texture2d<float> source [[texture(0)]], \
-                         texture2d<float> second [[texture(1)]])
+                         texture2d<float> second [[texture(1)]], \
+                         texture2d<float> third [[texture(2)]])
 
 constexpr sampler edgeSampler(filter::linear, address::clamp_to_edge);
 constexpr sampler clearSampler(filter::linear, address::clamp_to_zero);
