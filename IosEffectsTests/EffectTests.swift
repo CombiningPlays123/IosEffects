@@ -147,6 +147,75 @@ final class EffectTests: XCTestCase {
         assertClose(try await result(0x00FF00, effect(.changeToColor)), [0, 255, 0, 255])
     }
 
+    func testStrokeSurroundsTheShape() async throws {
+        var layer = solid(0xFF0000, size: 10)
+        layer.effects = [effect(.stroke, ["size": 5], size: 10)]
+        layer.effects[0].values["color"] = .color(AnimatableProperty(RGBA(hex: 0x0000FF)))
+        let p = project(layer)
+        assertClose(try await pixel(p), [255, 0, 0, 255])
+        assertClose(try await pixel(p, x: 12, y: 20), [0, 0, 255, 255])
+        assertClose(try await pixel(p, x: 8, y: 20), [0, 0, 0, 0])
+        // The corner is round: 4 pixels out on both axes is more than 5 away.
+        assertClose(try await pixel(p, x: 10, y: 10), [0, 0, 0, 0], within: 40)
+    }
+
+    func testChokerMovesTheEdge() async throws {
+        var layer = solid(0xFF0000, size: 20)
+        layer.effects = [effect(.simpleChoker, ["choke": 4], size: 20)]
+        assertClose(try await pixel(project(layer), x: 12, y: 20), [0, 0, 0, 0])
+        assertClose(try await pixel(project(layer), x: 15, y: 20), [255, 0, 0, 255])
+        layer.effects = [effect(.simpleChoker, ["choke": -4], size: 20)]
+        assertClose(try await pixel(project(layer), x: 7, y: 20), [255, 0, 0, 255])
+        assertClose(try await pixel(project(layer), x: 4, y: 20), [0, 0, 0, 0])
+    }
+
+    func testChromaKey() async throws {
+        for (hex, alpha) in [(UInt32(0x00B140), 0), (0x0A9A3C, 0), (0xE0AC8A, 255), (0xFFFFFF, 255), (0x202020, 255)] {
+            var layer = solid(hex)
+            layer.effects = [effect(.chromaKey)]
+            XCTAssertEqual(try await pixel(project(layer))[3], alpha, accuracy: 3, String(hex, radix: 16))
+        }
+    }
+
+    func testTransitionsStartWholeAndEndEmpty() async throws {
+        for definition in EffectLibrary.all where definition.category == .transition {
+            for (completion, alpha) in [(0.0, 255), (100, 0)] {
+                var layer = solid(0xFFFFFF)
+                layer.effects = [effect(definition, ["completion": completion])]
+                for spot in [0, 20, 39] {
+                    let result = try await pixel(project(layer), x: spot, y: spot)
+                    XCTAssertEqual(result[3], alpha, "\(definition.title) \(completion)")
+                }
+            }
+        }
+    }
+
+    func testLinearWipeDirection() async throws {
+        var layer = solid(0xFFFFFF)
+        layer.effects = [effect(.linearWipe, ["completion": 50])]
+        assertClose(try await pixel(project(layer), x: 10), [0, 0, 0, 0])
+        assertClose(try await pixel(project(layer), x: 30), [255, 255, 255, 255])
+    }
+
+    func testSetMatteUsesTheOtherLayer() async throws {
+        var layer = solid(0xFF0000)
+        var matte = solid(0x000000)
+        matte.isVisible = false
+        layer.effects = [effect(.setMatte, ["channel": 1])]
+        layer.effects[0].values["matte"] = .layer(matte.id)
+        assertClose(try await pixel(project(layer, matte)), [0, 0, 0, 0])
+        layer.effects[0].values["invert"] = .toggle(true)
+        assertClose(try await pixel(project(layer, matte)), [255, 0, 0, 255])
+    }
+
+    func testTransformEffectMovesPastTheLayer() async throws {
+        var layer = solid(0xFF0000, size: 10)
+        layer.effects = [effect(.transform, size: 10)]
+        layer.effects[0].values["position"] = .point(AnimatableProperty(Vec3(x: 17, y: 5)))
+        assertClose(try await pixel(project(layer), x: 32, y: 20), [255, 0, 0, 255])
+        assertClose(try await pixel(project(layer), x: 20, y: 20), [0, 0, 0, 0])
+    }
+
     func testCurveSpline() {
         XCTAssertEqual(CurveSpline([Vec2(x: 0, y: 0), Vec2(x: 1, y: 1)]).value(at: 0.3), 0.3, accuracy: 1e-9)
         let bent = CurveSpline([Vec2(x: 0, y: 0), Vec2(x: 0.5, y: 0.8), Vec2(x: 1, y: 0.8)])
@@ -174,7 +243,11 @@ final class EffectTests: XCTestCase {
     /// Settings for effects that do nothing until adjusted.
     private static let samples: [String: [String: Double]] = [
         "hueSaturation": ["hue": 120], "exposure": ["exposure": 1], "brightnessContrast": ["contrast": 50],
-        "vibrance": ["vibrance": 100], "levels": ["gamma": 2], "sharpen": ["amount": 200]
+        "vibrance": ["vibrance": 100], "levels": ["gamma": 2], "sharpen": ["amount": 200],
+        "transform": ["rotation": 20, "scaleX": 70, "scaleY": 70], "linearWipe": ["completion": 50, "feather": 60],
+        "radialWipe": ["completion": 40], "venetianBlinds": ["completion": 50],
+        "blockDissolve": ["completion": 50], "gradientWipe": ["completion": 50], "simpleChoker": ["choke": 8],
+        "bulge": ["radiusX": 160, "radiusY": 160], "dropShadow": ["distance": 25]
     ]
 
     /// Draws every effect once. CI keeps the pictures so they can be looked at.

@@ -6,7 +6,13 @@ enum EffectLibrary {
         .gaussianBlur, .directionalBlur, .radialBlur, .lensBlur, .sharpen,
         .glow, .deepGlow, .rgbSplit, .findEdges, .mosaic, .posterize, .emboss, .scatter,
         .curves, .levels, .hueSaturation, .exposure, .brightnessContrast, .vibrance, .tint, .tritone, .gradientMap,
-        .changeToColor, .fill, .invert
+        .changeToColor, .fill, .invert,
+        .transform, .turbulentDisplace, .waveWarp, .twirl, .bulge, .mirror, .polarCoordinates, .displacementMap,
+        .opticsCompensation,
+        .gradientRamp, .fourColorGradient, .fractalNoise, .lensFlare, .lightRays, .stroke, .checkerboard, .grid,
+        .chromaKey, .lumaKey, .simpleChoker, .matteChoker,
+        .linearWipe, .radialWipe, .venetianBlinds, .blockDissolve, .gradientWipe,
+        .dropShadow, .bevel, .setMatte, .forceMotionBlur
     ]
 
     private static let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })

@@ -110,6 +110,12 @@ final class EffectContext {
     /// A 256-step lookup table with one curve per channel.
     func lookupTable(_ channels: [[Double]]) -> MTLTexture? { renderer.makeLookupTable(channels) }
 
+    /// Hands a texture made here back early. Worth it in loops, where frames pile up.
+    func release(_ texture: MTLTexture) {
+        guard let index = temporaries.firstIndex(where: { $0 === texture }) else { return }
+        renderer.pool.give(temporaries.remove(at: index))
+    }
+
     /// Returns scratch textures to the pool, apart from the effect's result.
     func finish(keeping output: MTLTexture) {
         for texture in temporaries where texture !== output { renderer.pool.give(texture) }
