@@ -43,6 +43,24 @@ jobs:
             -destination "platform=iOS Simulator,id=$UDID" \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO | tee test.log
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+      - name: Take screenshots
+        run: |
+          APP=build/DerivedData/Build/Products/Debug-iphonesimulator/IosEffects.app
+          mkdir screenshots
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          for SCREEN in editor inspector home; do
+            ARGS=(-demo "$SCREEN")
+            [ "$SCREEN" = home ] && ARGS=()
+            xcrun simctl launch --terminate-running-process "$UDID" com.sebastianyu.iosEffects "${ARGS[@]}"
+            sleep 12
+            xcrun simctl io "$UDID" screenshot "screenshots/$SCREEN.png"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: screenshots
       - name: Show errors
         if: failure()
         run: grep -E "error:|failed|\*\* TEST" test.log | sort -u | head -80 || true

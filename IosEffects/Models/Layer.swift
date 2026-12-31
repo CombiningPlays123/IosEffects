@@ -5,29 +5,53 @@ struct Layer: Codable, Equatable, Identifiable, Sendable {
     var name: String
     var content: LayerContent
     var transform: LayerTransform
-    /// All times are in composition seconds.
+    /// In, out and start are in composition seconds. Keyframes are in layer seconds, so they move with the layer.
     var inPoint: Double
     var outPoint: Double
     /// Composition time at which the layer's own time is zero.
-    var startTime: Double = 0
+    var startTime = 0.0
     var parentID: UUID?
+    var blendMode = BlendMode.normal
+    var label = LayerLabel.blue
     var isVisible = true
     var isSolo = false
     var isLocked = false
+    var hasMotionBlur = false
+    /// Distance in pixels from a camera layer to the plane shown at 100% size. Unused by other layers.
+    var cameraZoom = AnimatableProperty(1500.0)
 
     func isActive(at time: Double) -> Bool {
-        time >= inPoint && time < outPoint
+        // The tolerance keeps rounding from hiding a layer on its first frame.
+        time >= inPoint - 0.0005 && time < outPoint - 0.0005
+    }
+
+    func layerTime(at compositionTime: Double) -> Double { compositionTime - startTime }
+}
+
+extension Layer {
+    /// Fields added after a project was saved fall back to their defaults.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(name: try c.decode(String.self, forKey: .name),
+                  content: try c.decode(LayerContent.self, forKey: .content),
+                  transform: try c.decode(LayerTransform.self, forKey: .transform),
+                  inPoint: try c.decode(Double.self, forKey: .inPoint),
+                  outPoint: try c.decode(Double.self, forKey: .outPoint))
+        id = try c.decode(UUID.self, forKey: .id)
+        startTime = try c.decodeIfPresent(Double.self, forKey: .startTime) ?? startTime
+        parentID = try c.decodeIfPresent(UUID.self, forKey: .parentID)
+        blendMode = try c.decodeIfPresent(BlendMode.self, forKey: .blendMode) ?? blendMode
+        label = try c.decodeIfPresent(LayerLabel.self, forKey: .label) ?? label
+        isVisible = try c.decodeIfPresent(Bool.self, forKey: .isVisible) ?? isVisible
+        isSolo = try c.decodeIfPresent(Bool.self, forKey: .isSolo) ?? isSolo
+        isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? isLocked
+        hasMotionBlur = try c.decodeIfPresent(Bool.self, forKey: .hasMotionBlur) ?? hasMotionBlur
+        cameraZoom = try c.decodeIfPresent(AnimatableProperty<Double>.self, forKey: .cameraZoom) ?? cameraZoom
     }
 }
 
-enum LayerContent: Codable, Equatable, Sendable {
-    case solid(color: RGBA, width: Int, height: Int)
-    case null
-    case adjustment
-    case precomp(compositionID: UUID)
-}
-
 struct LayerTransform: Codable, Equatable, Sendable {
+    /// Camera layers use this as their point of interest.
     var anchorPoint: AnimatableProperty<Vec3>
     var position: AnimatableProperty<Vec3>
     /// Percent.

@@ -13,7 +13,28 @@ struct Theme: Codable, Equatable, Sendable {
     var text: RGBA
     var secondaryText: RGBA
     var danger: RGBA
+    var keyframe: RGBA
+    var timeline: RGBA
+    var playhead: RGBA
+    /// Two tones of the transparency grid.
+    var checkerLight: RGBA
+    var checkerDark: RGBA
     var cornerRadius: Double
+
+    func color(for label: LayerLabel) -> Color {
+        let hex: UInt32 = switch label {
+        case .red: 0xC75555
+        case .orange: 0xD0844A
+        case .yellow: 0xC9AE4B
+        case .green: 0x64A866
+        case .teal: 0x4BA59D
+        case .blue: 0x5585C9
+        case .purple: 0x8468C4
+        case .pink: 0xC4659B
+        case .gray: 0x858A94
+        }
+        return RGBA(hex: hex).color
+    }
 
     static let darkPro = Theme(
         name: "Dark Pro",
@@ -27,6 +48,11 @@ struct Theme: Codable, Equatable, Sendable {
         text: RGBA(hex: 0xECEEF2),
         secondaryText: RGBA(hex: 0x9BA1AD),
         danger: RGBA(hex: 0xF0616D),
+        keyframe: RGBA(hex: 0xF2C14E),
+        timeline: RGBA(hex: 0x17191D),
+        playhead: RGBA(hex: 0x5AA2F5),
+        checkerLight: RGBA(hex: 0x4A4D54),
+        checkerDark: RGBA(hex: 0x3A3D43),
         cornerRadius: 10)
 }
 
