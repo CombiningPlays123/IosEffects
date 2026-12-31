@@ -13,4 +13,5 @@
   describe behavior only; give those features original names in the UI.
 - Can't be done on iPhone? Mark the item ⚠️ in `FEATURES.md` with the reason and build the closest version.
 - Saved projects must keep opening: new model fields need a default when missing from older JSON.
+- CI uploads simulator screenshots (`screenshots` artifact). Look at them after UI changes; `DemoProject.swift` sets the scene.
 - After each phase: commit, push, get CI green, then summarize what's new and what to test on the phone.

@@ -8,33 +8,34 @@ Names here describe behavior. Inside the app, every feature uses IosEffects' own
 
 ### Phase 1: Skeleton + CI
 
-- [ ] XcodeGen project and app launch
-- [ ] Workflow produces an unsigned IPA artifact
-- [ ] Unit tests run in CI on a simulator
-- [ ] Home screen: project list and New Project
-- [ ] Composition presets: 9:16 1080×1920, 16:9 1920×1080, 1:1, custom
-- [ ] Save and load `.iefx` JSON packages in Documents, visible in Files
-- [ ] Animatable properties: keyframes, linear/bezier/hold, temporal easing, spatial tangents
-- [ ] Original app icon
+- [x] XcodeGen project and app launch
+- [x] Workflow produces an unsigned IPA artifact
+- [x] Unit tests run in CI on a simulator
+- [x] Home screen: project list and New Project
+- [x] Composition presets: 9:16 1080×1920, 16:9 1920×1080, 1:1, custom
+- [x] Save and load `.iefx` JSON packages in Documents, visible in Files
+- [x] Animatable properties: keyframes, linear/bezier/hold, temporal easing, spatial tangents
+- [x] Original app icon
 
 ### Phase 2: Editor layout
 
-- [ ] Viewer: comp frame, pinch to zoom, two-finger pan
-- [ ] Viewer: tap to select a layer, drag handles to move/scale/rotate
-- [ ] Viewer: safe-area guides, transparency grid, Full/Half/Quarter resolution
-- [ ] Metal layer-tree renderer: parenting, precomps, blend modes, masks, mattes
-- [ ] Layer types: solid, shape, text, image, video, null, adjustment, precomp, camera
-- [ ] Layer basics: in/out, start offset, parent, blend mode, opacity, transform, 3D toggle, visibility/solo/lock, motion blur, label color
-- [ ] Transport: play/pause, frame step, jump to start/end, timecode, loop
-- [ ] RAM preview
-- [ ] Timeline: resizable split, layer rows, colored bars, drag to trim and slide
-- [ ] Timeline: playhead scrubbing, zoomable ruler, keyframe diamonds, twirl-down properties
-- [ ] Inspector: scrubbable number fields and a stopwatch per property
-- [ ] Undo/redo for every edit
+- [x] Viewer: comp frame, pinch to zoom, two-finger pan
+- [x] Viewer: tap to select a layer, drag handles to move/scale/rotate
+- [x] Viewer: safe-area guides, transparency grid, Full/Half/Quarter resolution
+- [x] Metal layer-tree renderer: parenting, precomps, blend modes, 3D perspective and depth sorting, motion blur
+- [x] Layer types: solid, shape, text, null, precomp, camera
+- [x] Layer basics: in/out, start offset, parent, blend mode, opacity, transform, 3D toggle, visibility/solo/lock, motion blur, label color
+- [x] Transport: play/pause, frame step, jump to start/end, timecode, loop
+- [x] RAM preview
+- [x] Timeline: resizable split, layer rows, colored bars, drag to trim and slide
+- [x] Timeline: playhead scrubbing, zoomable ruler, keyframe diamonds, twirl-down properties
+- [x] Inspector: scrubbable number fields and a stopwatch per property
+- [x] Undo/redo for every edit
+- [ ] Still open from Phase 2, built with the phase that needs it: adjustment layers affecting the image (Phase 4), mask and matte rendering (Phase 6), image and video layers (Phase 8)
 
 ### Phase 3: Keyframes + Graph Editor
 
-- [ ] Stopwatch and automatic keyframes on value change
+- [x] Stopwatch and automatic keyframes on value change
 - [ ] Multi-select, copy/paste, delete, drag to retime
 - [ ] Easy Ease, Easy Ease In, Easy Ease Out
 - [ ] Graph Editor: value and speed graphs, draggable handles, influence %, fit-to-view, snapping
