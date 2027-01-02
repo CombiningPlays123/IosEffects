@@ -223,7 +223,8 @@ final class TextRenderTests: XCTestCase {
             case .loop:
                 XCTAssertGreaterThan(after.w, plain.w * 0.2, "\(preset.name) keeps going")
                 let now = Gallery.pixels(try await render(text, time: 4))
-                XCTAssertNotEqual(now, Gallery.pixels(try await render(text, time: 4.35)), "\(preset.name) keeps moving")
+                let later = Gallery.pixels(try await render(text, time: 4.35))
+                XCTAssertNotEqual(now, later, "\(preset.name) keeps moving")
             }
             for time in [1.35, 1.75] {
                 let texture = try await render(text, time: time, background: 0x30343C)
