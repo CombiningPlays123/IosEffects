@@ -15,7 +15,12 @@ struct PropertyEditor: View {
             PropertyMenu(model: model, layer: layer, property: property)
             Spacer(minLength: 0)
             if isScale { linkButton }
-            if case .color = property.reference {
+            if property.isPath {
+                Button("Edit Path") { model.editPath(of: property, on: layer) }
+                    .font(.callout)
+                    .foregroundStyle(theme.accent.color)
+                    .frame(minHeight: 34)
+            } else if case .color = property.reference {
                 colorPicker(at: time)
             } else {
                 ForEach(Array(property.values(in: layer, at: time).enumerated()), id: \.offset) { index, value in

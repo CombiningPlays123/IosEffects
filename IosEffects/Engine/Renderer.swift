@@ -17,6 +17,7 @@ final class Renderer {
     let pool: TexturePool
     private let rasterizer: SourceRasterizer
     let glyphs: GlyphCache
+    let maskRasterizer: MaskRasterizer
     let glyphPipeline: MTLRenderPipelineState
     let quadPipeline: MTLRenderPipelineState
     let adjustmentPipeline: MTLRenderPipelineState
@@ -53,6 +54,7 @@ final class Renderer {
         pool = TexturePool(device: device)
         rasterizer = SourceRasterizer(device: device, queue: queue)
         glyphs = GlyphCache(rasterizer: rasterizer)
+        maskRasterizer = MaskRasterizer(device: device)
         glyphPipeline = glyph
         self.library = library
         quadPipeline = quad
@@ -172,9 +174,8 @@ final class Renderer {
         let buffer = scope.buffer
 
         // Sources need render passes of their own, so prepare every one before compositing.
-        let items = drawOrder(of: scope.composition, geometry: geometry, below: limit).compactMap { layer -> DrawItem? in
-            guard let source = makeSource(for: layer, in: scope) else { return nil }
-            return layer.hasActiveEffects && layer.content != .adjustment ? applyEffects(to: source, in: scope) : source
+        let items = drawOrder(of: scope.composition, geometry: geometry, below: limit).compactMap {
+            makeItem(for: $0, in: scope)
         }
         guard var canvas = pool.take(width: width, height: height),
               var encoder = makeEncoder(canvas, load: .clear, using: buffer) else { return nil }
@@ -184,7 +185,8 @@ final class Renderer {
             let layer = item.layer
             let isAdjustment = layer.content == .adjustment
             let isFaded = item.characters != nil && geometry.value(layer.transform.opacity, of: layer) < 100
-            if layer.blendMode == .normal && !layer.hasMotionBlur && !isAdjustment && !isFaded {
+            if layer.blendMode == .normal && !layer.hasMotionBlur && !isAdjustment && !isFaded
+                && layer.matte == nil {
                 encoder.setRenderPipelineState(quadPipeline)
                 draw(item, geometry: geometry, weight: 1, scale: scope.scale, with: encoder)
                 continue
@@ -197,9 +199,10 @@ final class Renderer {
                     pool.give(canvas)
                     canvas = adjusted
                 }
-            } else if let isolated = pool.take(width: width, height: height),
+            } else if var isolated = pool.take(width: width, height: height),
                       let blended = pool.take(width: width, height: height) {
                 drawIsolated(item, on: isolated, in: scope)
+                isolated = applyMatte(of: layer, to: isolated, in: scope)
                 blend(isolated, over: canvas, mode: layer.blendMode, to: blended, using: buffer)
                 pool.give(isolated)
                 pool.give(canvas)
@@ -239,6 +242,13 @@ final class Renderer {
         return result
     }
 
+    /// The layer's picture with its masks and effects.
+    func makeItem(for layer: Layer, in scope: RenderScope) -> DrawItem? {
+        guard let source = makeSource(for: layer, in: scope) else { return nil }
+        let isChanged = (layer.hasActiveEffects || layer.hasActiveMasks) && layer.content != .adjustment
+        return isChanged ? applyEffects(to: source, in: scope) : source
+    }
+
     /// The layer's own picture, before effects.
     func makeSource(for layer: Layer, in scope: RenderScope) -> DrawItem? {
         guard let size = scope.project.size(of: layer, in: scope.composition) else { return nil }
@@ -264,6 +274,13 @@ final class Renderer {
             item.isPooled = true
         case .text(let text) where layer.textAnimation.isActive:
             item.characters = TextLayout.layout(for: text)
+        case .shape where layer.shapes != nil:
+            guard let drawing = scope.geometry.drawing(of: layer),
+                  let picture = rasterizer.picture(for: drawing, size: layerSize, resolution: resolution(for: layer, in: scope))
+            else { return nil }
+            item.texture = picture.texture
+            item.size = SIMD2(picture.frame.width, picture.frame.height)
+            item.origin = SIMD2(picture.frame.minX, picture.frame.minY)
         default:
             guard let picture = rasterizer.picture(for: layer.content) else { return nil }
             item.texture = picture.texture
@@ -271,6 +288,17 @@ final class Renderer {
             item.origin = SIMD2(picture.frame.minX, picture.frame.minY)
         }
         return item
+    }
+
+    /// Texture pixels per layer pixel that keep a shape sharp at its current size. Rounded up to a power of two,
+    /// so a layer that grows doesn't need a new picture every frame.
+    private func resolution(for layer: Layer, in scope: RenderScope) -> Double {
+        let screen = scope.geometry.screenMatrix(for: layer)
+        let perspective = max(abs(screen[3].w), 1e-6)
+        let largest = max(length(SIMD2(screen[0].x, screen[0].y)), length(SIMD2(screen[1].x, screen[1].y)))
+        // Effects work at the frame's own resolution, however small the layer is shown.
+        let needed = max(largest / perspective, layer.hasActiveEffects ? 1 : 0) * scope.scale
+        return pow(2, log2(needed.clamped(to: 0.125...8)).rounded(.up))
     }
 
     func drawIsolated(_ item: DrawItem, on target: MTLTexture, in scope: RenderScope) {

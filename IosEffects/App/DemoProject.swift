@@ -82,6 +82,25 @@ enum DemoProject {
             model.inspectorTab = .effects
             model.addEffect(.rgbSplit, to: model.composition.layers[1].id)
             return true
+        case "masks":
+            let star = model.composition.layers[1].id
+            model.selectedLayerID = star
+            model.addCenteredMask(.ellipse, to: star)
+            model.selectedPathPoint = 1
+            model.inspectorTab = .masks
+            return true
+        case "mask-points":
+            let card = model.composition.layers[3].id
+            model.selectedLayerID = card
+            model.addCenteredMask(.ellipse, to: card)
+            model.selectedPathPoint = 1
+            return false
+        case "shapes":
+            let star = model.composition.layers[1].id
+            model.selectedLayerID = star
+            model.addShape(ShapeItem(.repeater), to: star)
+            model.inspectorTab = .shape
+            return true
         case "browser":
             model.inspectorTab = .effects
             return true

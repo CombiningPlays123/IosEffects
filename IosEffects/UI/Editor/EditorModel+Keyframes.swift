@@ -136,6 +136,7 @@ extension EditorModel {
         case .number(let path): run(found.layer[keyPath: path])
         case .vector(let path): run(found.layer[keyPath: path])
         case .color(let path): run(found.layer[keyPath: path])
+        case .path(let path): run(found.layer[keyPath: path])
         }
         return result.map { Array($0.prefix(found.property.componentCount)) }
     }

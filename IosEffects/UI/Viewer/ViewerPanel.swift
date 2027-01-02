@@ -9,6 +9,9 @@ struct ViewerPanel: View {
     @State private var panAtStart = CGSize.zero
     @State private var drag: LayerDrag?
     @State private var pathDrag: MotionPathDrag?
+    @State private var pathTouch = PathTouch()
+    /// Stays on until the finger lifts, even if the drawing is finished by then.
+    @State private var isDrawing = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -18,12 +21,26 @@ struct ViewerPanel: View {
                 ViewerOverlay(model: model, transform: transform)
                     .allowsHitTesting(false)
                 TouchSurface(
-                    onTap: { select(at: $0, transform) },
+                    allowsDoubleTap: !model.isWorkingOnPath,
+                    onTap: {
+                        if model.isWorkingOnPath {
+                            pathTouch.tap(at: $0, model, transform)
+                        } else {
+                            select(at: $0, transform)
+                        }
+                    },
                     onDoubleTap: { _ in
                         zoom = 1
                         pan = .zero
                     },
-                    onPan: { dragLayer($0, transform) },
+                    onPan: {
+                        if model.isWorkingOnPath || isDrawing {
+                            isDrawing = $0.phase != .ended
+                            pathTouch.pan($0, model, transform)
+                        } else {
+                            dragLayer($0, transform)
+                        }
+                    },
                     onTwoFingerPan: { gesture in
                         if gesture.phase == .began { panAtStart = pan }
                         pan = CGSize(width: panAtStart.width + gesture.translation.width,
@@ -42,6 +59,7 @@ struct ViewerPanel: View {
             }
         }
         .clipped()
+        .overlay(alignment: .bottomLeading) { if !model.isPlaying { DrawingBar(model: model) } }
         .overlay(alignment: .bottomTrailing) {
             if zoom != 1 || pan != .zero {
                 Button("\(Int((zoom * 100).rounded()))%") {

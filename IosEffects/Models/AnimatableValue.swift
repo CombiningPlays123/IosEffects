@@ -5,6 +5,19 @@ protocol AnimatableValue: Codable, Equatable, Sendable {
     var components: [Double] { get }
     /// `components` always has the same count that the type's own `components` returns.
     init(components: [Double])
+    /// Whether the value changes as one piece, with a single speed, instead of number by number.
+    static var blendsWhole: Bool { get }
+    /// Whether `components` of this length can be a value, for types whose length varies.
+    static func accepts(componentCount: Int) -> Bool
+    static func blend(_ a: Self, _ b: Self, _ amount: Double) -> Self
+}
+
+extension AnimatableValue {
+    static var blendsWhole: Bool { false }
+    static func accepts(componentCount: Int) -> Bool { false }
+    static func blend(_ a: Self, _ b: Self, _ amount: Double) -> Self {
+        Self(components: zip(a.components, b.components).map { $0 + ($1 - $0) * amount })
+    }
 }
 
 extension Double: AnimatableValue {

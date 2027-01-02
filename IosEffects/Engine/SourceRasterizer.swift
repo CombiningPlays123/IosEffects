@@ -12,7 +12,14 @@ final class SourceRasterizer {
     private let device: MTLDevice
     private let queue: MTLCommandQueue
     private var cache: [LayerContent: Picture] = [:]
+    private var shapes: [ShapeKey: Picture] = [:]
     private var fontRevision = 0
+
+    private struct ShapeKey: Hashable {
+        var drawing: ShapeDrawing
+        var size: SIMD2<Double>
+        var resolution: Double
+    }
 
     struct Picture {
         var texture: MTLTexture
@@ -52,9 +59,27 @@ final class SourceRasterizer {
         return picture
     }
 
+    /// A shape layer with `resolution` texture pixels per layer pixel. `size` is the layer's own box.
+    func picture(for drawing: ShapeDrawing, size: SIMD2<Double>, resolution: Double) -> Picture? {
+        let key = ShapeKey(drawing: drawing, size: size, resolution: resolution)
+        if let cached = shapes[key] { return cached }
+        let limit = CGRect(x: -8192, y: -8192, width: 16_384, height: 16_384)
+        guard let bounds = drawing.bounds?.insetBy(dx: -1, dy: -1).intersection(limit), !bounds.isEmpty else { return nil }
+        let frame = bounds.offsetBy(dx: size.x / 2, dy: size.y / 2)
+        guard let texture = draw(frame, maxSide: Self.maxTextureSize, scale: resolution, { context in
+            context.translateBy(x: size.x / 2, y: size.y / 2)
+            drawing.draw(in: context)
+        }) else { return nil }
+        // Moving shapes need a new picture every frame.
+        if shapes.count >= Self.cacheLimit { shapes.removeAll() }
+        let picture = Picture(texture: texture, frame: frame)
+        shapes[key] = picture
+        return picture
+    }
+
     /// A texture covering `frame`. `body` draws in the same space as `frame`.
-    func draw(_ frame: CGRect, maxSide: Double, _ body: (CGContext) -> Void) -> MTLTexture? {
-        let scale = min(Self.oversampling, maxSide / max(frame.width, frame.height))
+    func draw(_ frame: CGRect, maxSide: Double, scale: Double? = nil, _ body: (CGContext) -> Void) -> MTLTexture? {
+        let scale = min(scale ?? Self.oversampling, maxSide / max(frame.width, frame.height))
         let width = Int((frame.width * scale).rounded(.up)), height = Int((frame.height * scale).rounded(.up))
         return draw(width: width, height: height) { context in
             // Fills the whole texture, so the picture keeps its exact size once it's mapped back onto `frame`.

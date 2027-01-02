@@ -32,6 +32,11 @@ final class EditorModel {
     private(set) var saveError: String?
 
     var selectedLayerID: UUID?
+    /// What the viewer's touches are drawing, if anything.
+    var drawing: DrawingSession?
+    /// The outline whose points can be moved in the viewer.
+    var editedPath: PathReference?
+    var selectedPathPoint: Int?
     var selectedKeyframes: Set<KeyframeReference> = []
     /// While on, tapping keyframes adds to the selection.
     var isMultiSelecting = false
@@ -138,6 +143,7 @@ final class EditorModel {
                           transform: LayerTransform(anchorPoint: .zero, position: center),
                           inPoint: 0, outPoint: settings.duration)
         layer.label = label
+        layer.unpackShape()
         if content == .camera {
             let zoom = LayerGeometry.defaultZoom(width: settings.width)
             layer.cameraZoom = AnimatableProperty(zoom)
@@ -150,6 +156,7 @@ final class EditorModel {
         selectedLayerID = layer.id
         // New text is there to be typed in.
         if layer.isText { inspectorTab = .text }
+        if layer.isShape { inspectorTab = .shape }
     }
 
     /// Resizing content keeps an untouched anchor point in the middle.
@@ -203,6 +210,7 @@ final class EditorModel {
         compositionPath = path
         selectedLayerID = nil
         selectedKeyframes = []
+        drawing = nil
         seek(to: 0)
     }
 

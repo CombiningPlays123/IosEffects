@@ -5,7 +5,7 @@ extension Renderer {
     /// Longest side of an effect canvas in texture pixels.
     private static let maxCanvasSide = 4096.0
 
-    /// Applies a layer's effects to its source. The result covers the layer plus any border effects asked for.
+    /// Applies a layer's masks and effects to its source. The result covers the layer plus any border effects asked for.
     func applyEffects(to item: DrawItem, in scope: RenderScope) -> DrawItem? {
         let layerSize = CGSize(width: item.layerSize.x, height: item.layerSize.y)
         let geometry = scope.geometry
@@ -20,9 +20,10 @@ extension Renderer {
         padding = min(padding.rounded(.up), max(geometry.size.x, geometry.size.y) / 2)
         let longest = max(item.layerSize.x, item.layerSize.y) + 2 * padding
         let canvas = EffectCanvas(layerSize: item.layerSize, padding: padding,
-                                  scale: min(scope.scale, Self.maxCanvasSide / longest))
+                                  scale: min(scope.scale * magnification(of: item, geometry: geometry),
+                                             Self.maxCanvasSide / longest))
         guard let image = drawSource(item, on: canvas, in: scope).flatMap({
-            runStack(of: item.layer, from: $0, count: item.layer.effects.count, canvas: canvas, in: scope)
+            runStack(of: item.layer, from: applyMasks(of: item.layer, to: $0, canvas: canvas, in: scope), count: item.layer.effects.count, canvas: canvas, in: scope)
         }) else { return nil }
         var result = item
         result.texture = image
@@ -34,11 +35,18 @@ extension Renderer {
         return result
     }
 
+    /// Masks alone are cheap, so layers that are scaled up get enough pixels to stay sharp.
+    private func magnification(of item: DrawItem, geometry: LayerGeometry) -> Double {
+        guard !item.layer.hasActiveEffects, item.layer.content != .adjustment else { return 1 }
+        let scale = geometry.value(item.layer.transform.scale, of: item.layer)
+        return (max(abs(scale.x), abs(scale.y)) / 100).clamped(to: 1...8)
+    }
+
     /// Runs an adjustment layer's effects on everything below it, then limits them to the layer's area.
     func applyAdjustment(_ item: DrawItem, to backdrop: MTLTexture, in scope: RenderScope) -> MTLTexture? {
         let canvas = EffectCanvas(layerSize: scope.geometry.size, padding: 0, scale: scope.scale)
         guard let copy = pool.take(width: backdrop.width, height: backdrop.height),
-              let mask = pool.take(width: backdrop.width, height: backdrop.height),
+              var mask = pool.take(width: backdrop.width, height: backdrop.height),
               let mixed = pool.take(width: backdrop.width, height: backdrop.height) else { return nil }
         copyTexture(backdrop, to: copy, using: scope.buffer)
         guard var adjusted = runStack(of: item.layer, from: copy, count: item.layer.effects.count,
@@ -51,7 +59,13 @@ extension Renderer {
         var cover = item
         cover.color = .white
         cover.layer.hasMotionBlur = false
+        if cover.layer.hasActiveMasks {
+            cover.layer.effects = []
+            cover = applyEffects(to: cover, in: scope) ?? cover
+        }
         drawIsolated(cover, on: mask, in: scope)
+        if cover.isPooled, let texture = cover.texture { pool.give(texture) }
+        mask = applyMatte(of: item.layer, to: mask, in: scope)
         drawScreen(adjustmentPipeline, [backdrop, adjusted, mask], to: mixed, using: scope.buffer)
         pool.give(adjusted)
         pool.give(mask)
@@ -92,7 +106,9 @@ extension Renderer {
         if layer.content == .adjustment {
             source = renderStack(in: scope, below: layer.id)
         } else {
-            source = makeSource(for: layer, in: scope).flatMap { drawSource($0, on: canvas, in: scope) }
+            source = makeSource(for: layer, in: scope).flatMap { drawSource($0, on: canvas, in: scope) }.map {
+                applyMasks(of: layer, to: $0, canvas: canvas, in: scope)
+            }
         }
         return source.flatMap { runStack(of: layer, from: $0, count: count, canvas: canvas, in: scope) }
     }

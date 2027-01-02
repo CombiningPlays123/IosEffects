@@ -46,12 +46,20 @@ extension Project {
                           inPoint: inner.inPoint, outPoint: inner.outPoint)
         outer.label = inner.label
         inner.parentID = nil
+        // The matte stays behind with the other layers, so the new layer uses it instead.
+        outer.matte = inner.matte
+        inner.matte = nil
+        inner.isVisible = true
+        outer.isVisible = composition.layer(layerID)?.isVisible ?? true
         let nested = Composition(name: outer.name, settings: settings, layers: [inner])
         outer.content = .precomp(compositionID: nested.id)
         compositions.append(nested)
 
         updateComposition(compositionID) { comp in
             comp.insert(outer, above: layerID)
+            for index in comp.layers.indices where comp.layers[index].matte?.layerID == layerID {
+                comp.layers[index].matte?.layerID = outer.id
+            }
             comp.removeLayer(layerID)
         }
         return outer.id

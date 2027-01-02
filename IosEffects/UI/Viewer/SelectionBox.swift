@@ -23,10 +23,10 @@ struct SelectionBox {
     }
 
     init?(layer: Layer, project: Project, geometry: LayerGeometry, transform: ViewerTransform) {
-        guard let size = project.size(of: layer, in: geometry.composition) else { return nil }
+        guard let box = geometry.box(of: layer, in: project) else { return nil }
         let plane = PlaneProjection(geometry.screenMatrix(for: layer))
         func point(_ x: Double, _ y: Double) -> CGPoint? {
-            plane.toComposition(SIMD2((x + 1) / 2 * size.width, (y + 1) / 2 * size.height)).map(transform.toView)
+            plane.toComposition(SIMD2(box.minX + (x + 1) / 2 * box.width, box.minY + (y + 1) / 2 * box.height)).map(transform.toView)
         }
         guard let a = point(-1, -1), let b = point(1, -1), let c = point(1, 1), let d = point(-1, 1),
               let top = point(0, -1), let center = point(0, 0) else { return nil }

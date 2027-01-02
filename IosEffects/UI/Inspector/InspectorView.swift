@@ -1,16 +1,19 @@
 import SwiftUI
 
 enum InspectorTab: Hashable {
-    case layer, text, effects
+    case layer, text, shape, masks, effects
 
     static func tabs(for layer: Layer) -> [InspectorTab] {
-        [.layer] + (layer.isText ? [.text] : []) + (layer.content.supportsEffects ? [.effects] : [])
+        [.layer] + (layer.isText ? [.text] : []) + (layer.isShape ? [.shape] : [])
+            + (layer.content.supportsEffects ? [.masks, .effects] : [])
     }
 
     func title(for layer: Layer) -> String {
         switch self {
         case .layer: "Layer"
         case .text: "Text"
+        case .shape: "Shape"
+        case .masks: layer.masks.isEmpty ? "Masks" : "Masks (\(layer.masks.count))"
         case .effects: layer.effects.isEmpty ? "Effects" : "Effects (\(layer.effects.count))"
         }
     }
@@ -43,6 +46,10 @@ struct InspectorView: View {
                     switch tab {
                     case .effects:
                         EffectStack(model: model, layer: layer)
+                    case .shape:
+                        ShapeList(model: model, layer: layer)
+                    case .masks:
+                        MaskList(model: model, layer: layer)
                     case .text:
                         ContentEditor(model: model, layer: layer)
                         section("Animation") { TextAnimationEditor(model: model, layer: layer) }
@@ -50,7 +57,7 @@ struct InspectorView: View {
                         section("Transform") {
                             ForEach(layer.properties) { PropertyEditor(model: model, layer: layer, property: $0) }
                         }
-                        if !layer.isText { ContentEditor(model: model, layer: layer) }
+                        if !layer.isText, !layer.isShape { ContentEditor(model: model, layer: layer) }
                         section("Layer") { LayerOptions(model: model, layer: layer) }
                     }
                 }

@@ -59,6 +59,7 @@ struct EffectValues {
     private let numbers: [String: SIMD4<Double>]
     private let curves: [String: [Vec2]]
     private let layers: [String: UUID]
+    private let paths: [String: PathShape]
     /// Every parameter in order, ready for a shader.
     let packed: [SIMD4<Float>]
 
@@ -67,6 +68,7 @@ struct EffectValues {
         var numbers: [String: SIMD4<Double>] = [:]
         var curves: [String: [Vec2]] = [:]
         var layers: [String: UUID] = [:]
+        var paths: [String: PathShape] = [:]
         for parameter in parameters {
             var result = SIMD4<Double>.zero
             switch owner.values[parameter.id] ?? parameter.defaultValue(layerSize: layerSize) {
@@ -84,12 +86,14 @@ struct EffectValues {
             case .choice(let index): result.x = Double(index)
             case .layer(let id): layers[parameter.id] = id
             case .curve(let points): curves[parameter.id] = points
+            case .path(let property): paths[parameter.id] = geometry.value(property, of: layer)
             }
             numbers[parameter.id] = result
         }
         self.numbers = numbers
         self.curves = curves
         self.layers = layers
+        self.paths = paths
         packed = parameters.map { SIMD4<Float>(numbers[$0.id] ?? .zero) }
     }
 
@@ -100,5 +104,6 @@ struct EffectValues {
     func isOn(_ id: String) -> Bool { number(id) != 0 }
     func choice(_ id: String) -> Int { Int(number(id)) }
     func curve(_ id: String) -> [Vec2] { curves[id] ?? [] }
+    func path(_ id: String) -> PathShape { paths[id] ?? PathShape() }
     func layer(_ id: String) -> UUID? { layers[id] }
 }

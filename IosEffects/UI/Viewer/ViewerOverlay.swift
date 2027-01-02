@@ -13,10 +13,15 @@ struct ViewerOverlay: View {
             context.stroke(Path(frame), with: .color(theme.border.color), lineWidth: 1)
             if model.showsGuides { drawSafeAreas(in: frame, &context) }
             if !model.isPlaying, let layer = model.selectedLayer, layer.isActive(at: model.time),
-               let box = SelectionBox(layer: layer, model: model, transform: transform) {
+               model.drawing == nil, let box = SelectionBox(layer: layer, model: model, transform: transform) {
                 draw(box, for: layer, &context)
+                drawMasks(of: layer, &context)
             }
-            if !model.isPlaying, let layer = model.selectedLayer,
+            if !model.isPlaying, let active = model.activePath,
+               let handles = PathHandles(active, selected: model.selectedPathPoint, transform: transform) {
+                draw(handles, &context)
+            }
+            if !model.isPlaying, !model.isWorkingOnPath, let layer = model.selectedLayer,
                let path = MotionPath(layer: layer, geometry: model.geometry, transform: transform,
                                      selected: Set(model.selectedKeyframes.map(\.keyframeID))) {
                 draw(path, &context)
@@ -51,7 +56,7 @@ struct ViewerOverlay: View {
             context.stroke(Path(ellipseIn: CGRect(x: point.x - 5, y: point.y - 5, width: 10, height: 10)),
                            with: accent, lineWidth: 1.5)
         }
-        guard !layer.isLocked else { return }
+        guard !layer.isLocked, !model.isWorkingOnPath else { return }
 
         var stem = Path()
         stem.move(to: box.topCenter)
@@ -62,6 +67,34 @@ struct ViewerOverlay: View {
         }
         let knob = box.rotateHandle
         drawHandle(Path(ellipseIn: CGRect(x: knob.x - 6, y: knob.y - 6, width: 12, height: 12)), &context)
+    }
+
+    private func drawMasks(of layer: Layer, _ context: inout GraphicsContext) {
+        for mask in layer.masks {
+            let space = model.geometry.pathSpace(of: mask.id, on: layer)
+            let outline = PathHandles.outline(model.geometry.value(mask.pathProperty, of: layer)) {
+                space.toComposition($0).map(transform.toView)
+            }
+            context.stroke(outline, with: .color(theme.color(for: mask.label)), lineWidth: 1.5)
+        }
+    }
+
+    private func draw(_ handles: PathHandles, _ context: inout GraphicsContext) {
+        let color = GraphicsContext.Shading.color(theme.keyframe.color)
+        context.stroke(handles.outline, with: color, lineWidth: 2)
+        for tangent in handles.tangents {
+            var stem = Path()
+            stem.move(to: tangent.origin)
+            stem.addLine(to: tangent.point)
+            context.stroke(stem, with: color, lineWidth: 1.5)
+            let point = tangent.point
+            drawHandle(Path(ellipseIn: CGRect(x: point.x - 5, y: point.y - 5, width: 10, height: 10)), &context)
+        }
+        for (index, point) in handles.points.enumerated() {
+            let square = Path(CGRect(x: point.x - 5, y: point.y - 5, width: 10, height: 10))
+            context.fill(square, with: index == model.selectedPathPoint ? color : .color(theme.background.color))
+            context.stroke(square, with: color, lineWidth: 1.5)
+        }
     }
 
     private func draw(_ path: MotionPath, _ context: inout GraphicsContext) {

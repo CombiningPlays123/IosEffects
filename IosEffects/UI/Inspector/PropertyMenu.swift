@@ -12,8 +12,10 @@ struct PropertyMenu: View {
         let expression = property.read(layer).expression
         let target = PropertyReference(layerID: layer.id, propertyID: property.id)
         Menu {
-            Button(expression == nil ? "Add Expression" : "Edit Expression", systemImage: "function") {
-                model.expressionTarget = target
+            if !property.isPath {
+                Button(expression == nil ? "Add Expression" : "Edit Expression", systemImage: "function") {
+                    model.expressionTarget = target
+                }
             }
             if let expression {
                 Button(expression.isEnabled ? "Turn Off Expression" : "Turn On Expression", systemImage: "power") {

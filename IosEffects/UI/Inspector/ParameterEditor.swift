@@ -41,7 +41,7 @@ struct ParameterEditor: View {
                     Text($0.name).tag(UUID?.some($0.id))
                 }
             }
-        case .number, .point, .vector, .color, .curve:
+        case .number, .point, .vector, .color, .curve, .path:
             EmptyView()
         }
     }

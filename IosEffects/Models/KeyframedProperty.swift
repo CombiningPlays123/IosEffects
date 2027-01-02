@@ -72,7 +72,7 @@ extension AnimatableProperty: KeyframedProperty {
     mutating func paste(_ copies: [KeyframeSummary], offset: Double) -> Set<UUID> {
         let count = baseValue.components.count
         var added: Set<UUID> = []
-        for copy in copies where copy.values.count == count {
+        for copy in copies where copy.values.count == count || Value.accepts(componentCount: copy.values.count) {
             var keyframe = Keyframe(time: copy.time + offset, value: Value(components: copy.values))
             keyframe.timing = copy.timing
             keyframe.tangentIn = copy.tangentIn.map(Value.init(components:))
@@ -96,7 +96,7 @@ extension AnimatableProperty: KeyframedProperty {
 
     /// Bends the motion path smoothly through keyframes, or straightens it.
     mutating func setPathCurved(_ curved: Bool, for ids: Set<UUID>) {
-        guard isSpatial else { return }
+        guard isSpatial, !Value.blendsWhole else { return }
         let points = keyframes.map(\.value.components)
         let indices = Dictionary(uniqueKeysWithValues: keyframes.enumerated().map { ($1.id, $0) })
         updateKeyframes(ids) { keyframe in

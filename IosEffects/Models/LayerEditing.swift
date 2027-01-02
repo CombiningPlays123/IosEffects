@@ -16,7 +16,10 @@ extension Composition {
 
     mutating func removeLayer(_ id: UUID) {
         layers.removeAll { $0.id == id }
-        for index in layers.indices where layers[index].parentID == id { layers[index].parentID = nil }
+        for index in layers.indices {
+            if layers[index].parentID == id { layers[index].parentID = nil }
+            if layers[index].matte?.layerID == id { layers[index].matte = nil }
+        }
     }
 
     @discardableResult

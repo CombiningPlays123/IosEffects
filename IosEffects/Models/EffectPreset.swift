@@ -55,6 +55,7 @@ extension EffectValue {
         case .number(let property): property.keyframes.first?.time
         case .point(let property): property.keyframes.first?.time
         case .color(let property): property.keyframes.first?.time
+        case .path(let property): property.keyframes.first?.time
         case .toggle, .choice, .layer, .curve: nil
         }
     }
@@ -64,6 +65,8 @@ extension EffectValue {
         case .number(let property): .number(property.adapted(offset: offset, scale: scale))
         case .point(let property): .point(property.adapted(offset: offset, scale: scale))
         case .color(let property): .color(property.adapted(offset: offset, scale: scale))
+        // Outlines aren't part of presets, so they only ever move in time.
+        case .path(let property): .path(property.adapted(offset: offset, scale: [1]))
         case .toggle, .choice, .layer, .curve: self
         }
     }

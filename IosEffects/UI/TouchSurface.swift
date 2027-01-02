@@ -17,6 +17,8 @@ struct PanGesture {
 struct TouchSurface: UIViewRepresentable {
     /// Leaves vertical drags to the scroll view around this one.
     var isHorizontalOnly = false
+    /// Turn off while single taps have to act at once.
+    var allowsDoubleTap = true
     var onTap: ((CGPoint) -> Void)?
     var onDoubleTap: ((CGPoint) -> Void)?
     var onPan: ((PanGesture) -> Void)?
@@ -40,6 +42,7 @@ struct TouchSurface: UIViewRepresentable {
             let double = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.doubleTapped))
             double.numberOfTapsRequired = 2
             tap.require(toFail: double)
+            coordinator.doubleTap = double
             add(double)
         }
         if onTap != nil { add(tap) }
@@ -60,12 +63,16 @@ struct TouchSurface: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: UIView, context: Context) { context.coordinator.surface = self }
+    func updateUIView(_ view: UIView, context: Context) {
+        context.coordinator.surface = self
+        context.coordinator.doubleTap?.isEnabled = allowsDoubleTap
+    }
 
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var surface: TouchSurface
         weak var pan: UIPanGestureRecognizer?
+        weak var doubleTap: UITapGestureRecognizer?
         private var starts: [ObjectIdentifier: CGPoint] = [:]
 
         init(_ surface: TouchSurface) { self.surface = surface }

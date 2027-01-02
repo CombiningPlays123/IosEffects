@@ -36,13 +36,16 @@ struct GraphPlot: View {
         .background(theme.timeline.color)
         .clipped()
         .accessibilityElement()
-        .accessibilityLabel("\(property.title) \(model.graphMode.title) graph")
+        .accessibilityLabel("\(property.title) \(mode.title) graph")
     }
 
     private var content: GraphContent {
-        GraphContent(property.read(layer), componentCount: property.componentCount, mode: model.graphMode,
+        GraphContent(property.read(layer), componentCount: property.componentCount, mode: mode,
                      selected: Set(model.selectedKeyframes.filter { $0.property == target }.map(\.keyframeID)))
     }
+
+    /// Outlines have a speed but no single value to plot.
+    private var mode: GraphMode { property.isPath ? .speed : model.graphMode }
 
     private var target: PropertyReference { PropertyReference(layerID: layer.id, propertyID: property.id) }
 
@@ -51,7 +54,7 @@ struct GraphPlot: View {
     }
 
     private func color(of component: Int) -> Color {
-        let isSingle = property.componentCount == 1 || (model.graphMode == .speed && property.read(layer).isSpatial)
+        let isSingle = property.componentCount == 1 || (mode == .speed && property.read(layer).isSpatial)
         return isSingle ? theme.accent.color : theme.color(for: [.red, .green, .blue][component % 3])
     }
 
@@ -164,9 +167,9 @@ struct GraphPlot: View {
         let time = handle.time + scale.duration(of: translation.width)
         var y = axis.y(of: handle.value) + translation.height
         // Snaps flat: level with the keyframe in the value graph, or to a full stop in the speed graph.
-        let level = axis.y(of: model.graphMode == .value ? handle.origin.value : 0)
+        let level = axis.y(of: mode == .value ? handle.origin.value : 0)
         if model.snapsInGraph, abs(y - level) < 8 { y = level }
-        let ease = GraphContent.ease(for: handle, draggedTo: time, value: axis.value(at: y), mode: model.graphMode)
+        let ease = GraphContent.ease(for: handle, draggedTo: time, value: axis.value(at: y), mode: mode)
         model.edit("Adjust Easing", mergeKey: "graph-handle") { composition in
             composition = original
             composition.modifyKeyframes([reference(to: handle.id)]) { property, _ in
@@ -198,7 +201,7 @@ struct GraphPlot: View {
             composition = original
             composition.modifyKeyframes(selection) { property, ids in
                 // Values change only in the value graph, and only for the component that was grabbed.
-                if model.graphMode == .value, change != 0 {
+                if mode == .value, change != 0 {
                     for keyframe in property.summaries where ids.contains(keyframe.id) {
                         guard keyframe.values.indices.contains(point.component) else { continue }
                         var values = keyframe.values

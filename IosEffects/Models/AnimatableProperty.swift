@@ -11,13 +11,14 @@ struct AnimatableProperty<Value: AnimatableValue>: Codable, Equatable, Sendable 
         didSet { refreshAutoBezier() }
     }
     /// Spatial properties (position, anchor point) travel along a bezier path with one shared speed.
+    /// Outlines also have one shared speed, in whole keyframes per second.
     let isSpatial: Bool
     /// Optional so that older projects still open.
     var expression: PropertyExpression?
 
     init(_ value: Value, isSpatial: Bool = false) {
         baseValue = value
-        self.isSpatial = isSpatial
+        self.isSpatial = isSpatial || Value.blendsWhole
     }
 
     var isAnimated: Bool { !keyframes.isEmpty }
@@ -87,6 +88,10 @@ struct AnimatableProperty<Value: AnimatableValue>: Codable, Equatable, Sendable 
         let start = keyframes[endIndex - 1]
         let end = keyframes[endIndex]
         if start.interpolationOut == .hold { return start.value }
+        if Value.blendsWhole {
+            return .blend(start.value, end.value,
+                          segment(from: start, to: end, values: (0, 1), component: 0).value(at: time))
+        }
 
         return isSpatial
             ? spatialValue(from: start, to: end, at: time)
@@ -106,7 +111,7 @@ struct AnimatableProperty<Value: AnimatableValue>: Codable, Equatable, Sendable 
         let to = min(time + step, end.time)
         guard to > from else { return Array(repeating: 0, count: count) }
 
-        let ranges: [(Double, Double)] = isSpatial
+        let ranges: [(Double, Double)] = Value.blendsWhole ? [(0, 1)] : isSpatial
             ? [(0, path(from: start, to: end).length)]
             : Array(zip(start.value.components, end.value.components))
         return ranges.enumerated().map { component, values in
@@ -173,7 +178,9 @@ struct AnimatableProperty<Value: AnimatableValue>: Codable, Equatable, Sendable 
         let duration = after.time - before.time
         guard duration > 0 else { return [.easy] }
         let speeds: [Double]
-        if isSpatial {
+        if Value.blendsWhole {
+            speeds = [Double(min(index + 1, keyframes.count - 1) - max(index - 1, 0)) / duration]
+        } else if isSpatial {
             let distance = (max(index - 1, 0)..<min(index + 1, keyframes.count - 1)).reduce(0.0) {
                 $0 + path(from: keyframes[$1], to: keyframes[$1 + 1]).length
             }

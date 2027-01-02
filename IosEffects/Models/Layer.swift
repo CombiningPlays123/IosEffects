@@ -19,6 +19,12 @@ struct Layer: Codable, Equatable, Identifiable, Sendable {
     var hasMotionBlur = false
     /// Distance in pixels from a camera layer to the plane shown at 100% size. Unused by other layers.
     var cameraZoom = AnimatableProperty(1500.0)
+    /// What a shape layer draws, topmost first. `nil` until its ready-made shape is unpacked.
+    var shapes: [ShapeItem]?
+    /// Combined from first to last, before effects.
+    var masks: [Mask] = []
+    /// The layer that decides where this one shows.
+    var matte: TrackMatte?
     /// Applied from first to last.
     var effects: [EffectInstance] = []
     /// When set, maps layer seconds to seconds in the layer's source.
@@ -53,6 +59,10 @@ extension Layer {
         isLocked = try c.decodeIfPresent(Bool.self, forKey: .isLocked) ?? isLocked
         hasMotionBlur = try c.decodeIfPresent(Bool.self, forKey: .hasMotionBlur) ?? hasMotionBlur
         cameraZoom = try c.decodeIfPresent(AnimatableProperty<Double>.self, forKey: .cameraZoom) ?? cameraZoom
+        shapes = try c.decodeIfPresent([ShapeItem].self, forKey: .shapes)
+        unpackShape()
+        masks = try c.decodeIfPresent([Mask].self, forKey: .masks) ?? []
+        matte = try c.decodeIfPresent(TrackMatte.self, forKey: .matte)
         effects = try c.decodeIfPresent([EffectInstance].self, forKey: .effects) ?? []
         timeRemap = try c.decodeIfPresent(AnimatableProperty<Double>.self, forKey: .timeRemap)
         textAnimation = try c.decodeIfPresent(TextAnimation.self, forKey: .textAnimation) ?? textAnimation

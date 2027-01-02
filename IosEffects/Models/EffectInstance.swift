@@ -19,6 +19,8 @@ enum EffectValue: Codable, Equatable, Sendable {
     case choice(Int)
     case layer(UUID?)
     case curve([Vec2])
+    /// Layer pixels.
+    case path(AnimatableProperty<PathShape>)
 }
 
 struct EffectParameter: Identifiable, Sendable {
@@ -33,6 +35,7 @@ struct EffectParameter: Identifiable, Sendable {
         case choice(Int, [String])
         case layer
         case curve
+        case path
     }
 
     var id: String
@@ -78,6 +81,7 @@ struct EffectParameter: Identifiable, Sendable {
 
     static func layer(_ id: String, _ title: String) -> Self { Self(id: id, title: title, kind: .layer) }
     static func curve(_ id: String, _ title: String) -> Self { Self(id: id, title: title, kind: .curve) }
+    static func path(_ id: String, _ title: String) -> Self { Self(id: id, title: title, kind: .path) }
 
     func defaultValue(layerSize: CGSize) -> EffectValue {
         switch kind {
@@ -89,11 +93,12 @@ struct EffectParameter: Identifiable, Sendable {
         case .choice(let value, _): .choice(value)
         case .layer: .layer(nil)
         case .curve: .curve([Vec2(x: 0, y: 0), Vec2(x: 1, y: 1)])
+        case .path: .path(AnimatableProperty(PathShape()))
         }
     }
 }
 
-/// Something with a list of adjustable values: an effect, a text animator or a selector.
+/// Something with a list of adjustable values: an effect, a mask, a text animator or a selector.
 protocol ParameterOwner {
     var id: UUID { get }
     var values: [String: EffectValue] { get set }
@@ -139,6 +144,10 @@ extension Layer {
     mutating func setValue(_ value: EffectValue, for key: EffectParameterKey) {
         if let index = effects.firstIndex(where: { $0.id == key.ownerID }) {
             effects[index].values[key.parameterID] = value
+        } else if let index = masks.firstIndex(where: { $0.id == key.ownerID }) {
+            masks[index].values[key.parameterID] = value
+        } else if shapes?.item(key.ownerID) != nil {
+            shapes?.update(key.ownerID) { $0.values[key.parameterID] = value }
         } else {
             textAnimation.setValue(value, for: key)
         }
@@ -159,6 +168,11 @@ extension Layer {
         set { setValue(.color(newValue), for: key) }
     }
 
+    subscript(path key: EffectParameterKey) -> AnimatableProperty<PathShape> {
+        get { if case .path(let property) = value(key) { property } else { AnimatableProperty(PathShape()) } }
+        set { setValue(.path(newValue), for: key) }
+    }
+
     /// The animatable property behind an effect parameter, or `nil` for switches and menus.
     func property(for parameter: EffectParameter, of owner: any ParameterOwner) -> LayerProperty? {
         let key = EffectParameterKey(ownerID: owner.id, parameterID: parameter.id)
@@ -172,10 +186,12 @@ extension Layer {
         case .vector(_, let unit, let step):
             return LayerProperty(id: key.propertyID, title: parameter.title, unit: unit,
                                  reference: .vector(\.[point: key]),
-                                 componentCount: isPerCharacter3D ? 3 : 2, scrubStep: step)
+                                 componentCount: owner is TextAnimator && isPerCharacter3D ? 3 : 2, scrubStep: step)
         case .color:
             return LayerProperty(id: key.propertyID, title: parameter.title, reference: .color(\.[color: key]),
                                  componentCount: 3, scrubStep: 0.005, range: 0...1)
+        case .path:
+            return LayerProperty(id: key.propertyID, title: parameter.title, reference: .path(\.[path: key]))
         case .toggle, .choice, .layer, .curve:
             return nil
         }
@@ -184,6 +200,8 @@ extension Layer {
     /// Everything on the layer that has parameters, with the name the timeline gives it.
     private var parameterOwners: [(title: String, owner: any ParameterOwner)] {
         var list: [(title: String, owner: any ParameterOwner)] = []
+        for item in shapes?.flattened ?? [] { list.append((item.name, item)) }
+        for mask in masks { list.append((mask.name, mask)) }
         for effect in effects { list.append((effect.definition?.title ?? "", effect)) }
         for animator in textAnimation.animators {
             list.append((animator.name, animator))
