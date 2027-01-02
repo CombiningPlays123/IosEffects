@@ -25,10 +25,11 @@ final class VideoReader: @unchecked Sendable {
     init?(url: URL, maxSide: Double) async {
         asset = AVURLAsset(url: url)
         guard let track = try? await asset.loadTracks(withMediaType: .video).first,
-              let (size, transform) = try? await track.load(.naturalSize, .preferredTransform) else { return nil }
+              let (size, transform, traits) = try? await track.load(.naturalSize, .preferredTransform,
+                                                                    .mediaCharacteristics) else { return nil }
         self.track = track
         turns = Self.quarterTurns(transform)
-        settings = Self.settings(size, maxSide: maxSide)
+        settings = Self.settings(size, maxSide: maxSide, isHDR: traits.contains(.containsHDRVideo))
     }
 
     /// For rendering, which can't wait for another thread. The files are local, so this is quick.
@@ -37,7 +38,8 @@ final class VideoReader: @unchecked Sendable {
         guard let track = asset.tracks(withMediaType: .video).first else { return nil }
         self.track = track
         turns = Self.quarterTurns(track.preferredTransform)
-        settings = Self.settings(track.naturalSize, maxSide: maxSide)
+        settings = Self.settings(track.naturalSize, maxSide: maxSide,
+                                 isHDR: track.hasMediaCharacteristic(.containsHDRVideo))
     }
 
     static func quarterTurns(_ transform: CGAffineTransform) -> Int {
@@ -45,21 +47,25 @@ final class VideoReader: @unchecked Sendable {
         return (Int(angle.rounded()) + 4) % 4
     }
 
-    private static func settings(_ size: CGSize, maxSide: Double) -> [String: Any] {
+    private static func settings(_ size: CGSize, maxSide: Double, isHDR: Bool) -> [String: Any] {
         let scale = min(1, maxSide / max(size.width, size.height, 1))
         // Video sizes have to be even.
         func even(_ value: Double) -> Int { max(Int((value * scale / 2).rounded()) * 2, 2) }
-        return [
+        var settings: [String: Any] = [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey as String: even(size.width),
-            kCVPixelBufferHeightKey as String: even(size.height),
-            // iPhones film in HDR. This brings it into the range the app works in.
-            AVVideoColorPropertiesKey: [
+            kCVPixelBufferHeightKey as String: even(size.height)
+        ]
+        // iPhones film in HDR. This brings it into the range the app works in. Other video is left alone: the
+        // conversion would brighten files that don't say which colors they use.
+        if isHDR {
+            settings[AVVideoColorPropertiesKey] = [
                 AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
                 AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
                 AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2
             ]
-        ]
+        }
+        return settings
     }
 
     /// Gets ready to read on from `time`. The first frames can be a little earlier.

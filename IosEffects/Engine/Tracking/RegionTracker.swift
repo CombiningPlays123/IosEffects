@@ -2,12 +2,6 @@ import Foundation
 
 /// Follows how an area moves, turns and grows by tracking many points in it and ignoring those that disagree.
 struct RegionTracker: Sendable {
-    private struct Point {
-        /// Where the point was when it was chosen.
-        var origin: Vec2
-        var tracker: PatchTracker
-    }
-
     private static let columns = 7
     private static let rows = 6
     private static let patchSize = 17.0
@@ -21,7 +15,10 @@ struct RegionTracker: Sendable {
 
     private let region: CGRect
     private let reach: Double
-    private var points: [Point]
+    /// Where each point is in the frame it was chosen in.
+    private var points: [Vec2]
+    /// The frame the points were chosen in.
+    private var reference: ImagePyramid
     /// From the first frame to the one the points were chosen in, and from there to now.
     private var base = Affine.identity
     private var current = Affine.identity
@@ -31,6 +28,7 @@ struct RegionTracker: Sendable {
     init?(_ image: ImagePyramid, region: CGRect, reach: Double) {
         self.region = region
         self.reach = reach
+        reference = image
         points = Self.choose(in: image, region: region, motion: .identity, reach: reach)
         chosen = points.count
         guard points.count >= Self.fewestPoints else { return nil }
@@ -38,24 +36,26 @@ struct RegionTracker: Sendable {
 
     /// Returns `false` when the region is lost.
     mutating func advance(to image: ImagePyramid) -> Bool {
-        points = points.compactMap { point in
-            var point = point
-            return point.tracker.advance(to: image) ? point : nil
+        // Always looking back at the same frame keeps small errors from adding up.
+        let found = points.compactMap { point in
+            PatchTracker.find(point, of: reference, in: image, motion: current, size: Self.patchSize, reach: reach)
+                .map { (from: point, to: $0.position, confidence: $0.confidence) }
         }
-        guard let fit = Self.fit(points.map { ($0.origin, $0.tracker.position) }) else {
+        guard let fit = Self.fit(found.map { ($0.from, $0.to) }) else {
             confidence = 0
             return false
         }
         // Points that follow something else would only get worse.
-        points = points.filter {
-            (fit.apply($0.origin) - $0.tracker.position).length <= Self.tolerance * 2
-        }
+        let kept = found.filter { (fit.apply($0.from) - $0.to).length <= Self.tolerance * 2 }
+        points = kept.map(\.from)
         current = fit
         motion = current * base
-        confidence = points.reduce(0) { $0 + $1.tracker.confidence } / Double(max(points.count, 1))
-        if points.count < max(chosen * 6 / 10, Self.fewestPoints + 2) {
+        confidence = kept.reduce(0) { $0 + $1.confidence } / Double(max(kept.count, 1))
+        // Take a new look once too much has left the picture or changed.
+        if points.count < max(chosen * 6 / 10, Self.fewestPoints + 2) || confidence < 0.8 {
             let fresh = Self.choose(in: image, region: region, motion: motion, reach: reach)
-            if fresh.count > points.count {
+            if fresh.count > points.count || (confidence < 0.8 && fresh.count >= Self.fewestPoints) {
+                reference = image
                 points = fresh
                 chosen = fresh.count
                 base = motion
@@ -68,7 +68,7 @@ struct RegionTracker: Sendable {
     // MARK: Choosing points
 
     /// The most distinct corner in each part of the region.
-    private static func choose(in image: ImagePyramid, region: CGRect, motion: Affine, reach: Double) -> [Point] {
+    private static func choose(in image: ImagePyramid, region: CGRect, motion: Affine, reach: Double) -> [Vec2] {
         let picture = image.levels[0]
         let margin = patchSize / 2 + 2
         let scale = (motion.a * motion.a + motion.b * motion.b).squareRoot()
@@ -95,10 +95,7 @@ struct RegionTracker: Sendable {
             }
         }
         let strongest = corners.map(\.strength).max() ?? 0
-        return corners.filter { $0.strength > max(strongest * 0.01, 4) }.compactMap { corner in
-            PatchTracker(image, at: corner.place, width: patchSize, height: patchSize, reach: reach)
-                .map { Point(origin: corner.place, tracker: $0) }
-        }
+        return corners.filter { $0.strength > max(strongest * 0.01, 4) }.map(\.place)
     }
 
     /// High only where brightness changes in two directions, so movement along an edge can't go unnoticed.

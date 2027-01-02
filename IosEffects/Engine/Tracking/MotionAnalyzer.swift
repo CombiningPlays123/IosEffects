@@ -57,7 +57,8 @@ struct MotionAnalyzer: Sendable {
             case .region(var tracker):
                 guard tracker.advance(to: image) else { return nil }
                 self = .region(tracker)
-                return (tracker.motion, tracker.confidence)
+                // Trackers count whole pixels; places are measured from their corners.
+                return (.translation(0.5, 0.5) * tracker.motion * .translation(-0.5, -0.5), tracker.confidence)
             }
         }
     }

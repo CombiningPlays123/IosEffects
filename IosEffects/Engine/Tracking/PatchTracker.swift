@@ -9,13 +9,16 @@ struct PatchTracker: Sendable {
         var values: [Float]
 
         /// `nil` when there's nothing to hold on to.
-        init?(_ image: GrayImage, at center: Vec2, halfWidth: Int, halfHeight: Int) {
+        init?(_ image: GrayImage, at center: Vec2, halfWidth: Int, halfHeight: Int, turnedBy turn: Affine = .identity) {
             self.halfWidth = halfWidth
             self.halfHeight = halfHeight
             values = []
             values.reserveCapacity((2 * halfWidth + 1) * (2 * halfHeight + 1))
             for y in -halfHeight...halfHeight {
-                for x in -halfWidth...halfWidth { values.append(image.sample(center.x + Double(x), center.y + Double(y))) }
+                for x in -halfWidth...halfWidth {
+                    let place = center + turn.turn(Vec2(x: Double(x), y: Double(y)))
+                    values.append(image.sample(place.x, place.y))
+                }
             }
             let mean = values.reduce(0, +) / Float(values.count)
             let size = values.reduce(0) { $0 + ($1 - mean) * ($1 - mean) }.squareRoot()
@@ -72,24 +75,42 @@ struct PatchTracker: Sendable {
 
     /// One patch for each level worth searching, full size first.
     private static func patches(_ image: ImagePyramid, at position: Vec2, _ halfWidth: Int, _ halfHeight: Int,
-                                reach: Double) -> [Patch] {
+                                reach: Double, turnedBy turn: Affine = .identity) -> [Patch] {
         var result: [Patch] = []
         for (level, picture) in image.levels.enumerated() {
             let w = halfWidth >> level, h = halfHeight >> level
             // Small searches don't need smaller copies, and tiny patches match anywhere.
             guard level == 0 || (min(w, h) >= 4 && reach / Double(1 << level) >= 2),
                   let patch = Patch(picture, at: ImagePyramid.position(position, onLevel: level), halfWidth: w,
-                                    halfHeight: h) else { break }
+                                    halfHeight: h, turnedBy: turn) else { break }
             result.append(patch)
         }
         return result
     }
 
-    /// Finds the patch in the next frame, near `guess`. Returns `false`, and stays put, when it's lost.
-    mutating func advance(to image: ImagePyramid, guess: Vec2? = nil) -> Bool {
-        let start = guess ?? position
+    /// Finds a spot of `reference` in another frame, allowing for how far the picture has turned and grown since.
+    static func find(_ origin: Vec2, of reference: ImagePyramid, in image: ImagePyramid, motion: Affine, size: Double,
+                     reach: Double) -> (position: Vec2, confidence: Double)? {
+        guard let back = motion.inverse else { return nil }
+        let half = max(Int(size / 2), 4)
+        let patches = patches(reference, at: origin, half, half, reach: reach, turnedBy: back)
+        guard !patches.isEmpty else { return nil }
+        var tracker = PatchTracker(position: motion.apply(origin), half: half, reach: reach, patches: patches)
+        return tracker.advance(to: image, refreshes: false) ? (tracker.position, tracker.confidence) : nil
+    }
+
+    private init(position: Vec2, half: Int, reach: Double, patches: [Patch]) {
+        self.position = position
+        halfWidth = half
+        halfHeight = half
+        self.reach = reach
+        self.patches = patches
+    }
+
+    /// Finds the patch in the next frame, near where it was. Returns `false`, and stays put, when it's lost.
+    mutating func advance(to image: ImagePyramid, refreshes: Bool = true) -> Bool {
         var level = min(patches.count, image.levels.count) - 1
-        var center = ImagePyramid.position(start, onLevel: level)
+        var center = ImagePyramid.position(position, onLevel: level)
         var radius = Int((reach / Double(1 << level)).rounded(.up))
         var found = (x: 0, y: 0, score: Float(-1))
         while true {
@@ -103,7 +124,7 @@ struct PatchTracker: Sendable {
         confidence = Double(found.score)
         guard confidence >= Self.lostScore else { return lose() }
         position = refined(found, image.levels[0])
-        if confidence < Self.refreshScore {
+        if refreshes, confidence < Self.refreshScore {
             let fresh = Self.patches(image, at: position, halfWidth, halfHeight, reach: reach)
             if !fresh.isEmpty { patches = fresh }
         }
