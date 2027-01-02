@@ -32,7 +32,7 @@ Names here describe behavior. Inside the app, every feature uses IosEffects' own
 - [x] Inspector: scrubbable number fields and a stopwatch per property
 - [x] Undo/redo for every edit
 - [x] Adjustment layers affect the image below (built with Phase 4)
-- [ ] Still open from Phase 2, built with the phase that needs it: mask and matte rendering (Phase 6), image and video layers (Phase 8)
+- [x] Still open from Phase 2, built with the phase that needs it: mask and matte rendering (Phase 6), image and video layers (Phase 8)
 
 ### Phase 3: Keyframes + Graph Editor
 
@@ -69,14 +69,14 @@ Names here describe behavior. Inside the app, every feature uses IosEffects' own
 
 ### Phase 6: Masks + motion tracking
 
-- [ ] Pen, rectangle and ellipse mask tools
-- [ ] Mask modes, feather, opacity, expansion, invert, animatable path
-- [ ] Track mattes: Alpha, Alpha Inverted, Luma, Luma Inverted
-- [ ] Shape layers: rectangle, ellipse, polystar, pen path, fill, stroke, gradient fill
-- [ ] Shape operators: Trim Paths, Repeater, Offset Paths, Round Corners, Wiggle Paths
-- [ ] Point and region tracking; apply to layer or null
-- [ ] Stabilizer-lite
-- [ ] Automatic person matte from video
+- [x] Pen, rectangle and ellipse mask tools
+- [x] Mask modes, feather, opacity, expansion, invert, animatable path
+- [x] Track mattes: Alpha, Alpha Inverted, Luma, Luma Inverted
+- [x] Shape layers: rectangle, ellipse, polystar, pen path, fill, stroke, gradient fill
+- [x] Shape operators: Trim Paths, Repeater, Offset Paths, Round Corners, Wiggle Paths
+- [x] Point and region tracking; apply to layer or null
+- [x] Stabilizer-lite
+- [x] Automatic person matte from video
 
 ### Phase 7: Themes
 
@@ -89,7 +89,7 @@ Names here describe behavior. Inside the app, every feature uses IosEffects' own
 
 ### Phase 8: Import + export
 
-- [ ] Import video, images, audio and fonts from Photos and Files
+- [ ] Import video, images, audio and fonts from Photos and Files (video, images and fonts done; audio open)
 - [ ] Audio layers: waveform and volume keyframes
 - [ ] Export MP4 H.264/HEVC with resolution, fps and quality options
 - [ ] Export ProRes 4444 with alpha where supported
@@ -428,15 +428,15 @@ Names here describe behavior. Inside the app, every feature uses IosEffects' own
 
 ### Layer types
 
-- [ ] Solid
-- [ ] Shape
-- [ ] Text
-- [ ] Null
+- [x] Solid
+- [x] Shape
+- [x] Text
+- [x] Null
 - [ ] Camera (one-node and two-node, depth of field, all lens presets)
 - [ ] Lights (parallel, spot, point, ambient, shadows)
-- [ ] Adjustment
-- [ ] Precomp
-- [ ] Footage
+- [x] Adjustment
+- [x] Precomp
+- [x] Footage
 - [ ] Audio
 - [ ] Guide layers
 - [ ] Environment layers
@@ -475,24 +475,24 @@ Names here describe behavior. Inside the app, every feature uses IosEffects' own
 
 ### Shape layers
 
-- [ ] Rectangle
-- [ ] Rounded Rectangle
-- [ ] Ellipse
-- [ ] Polygon
-- [ ] Star
-- [ ] Pen
-- [ ] Groups
-- [ ] Fill
-- [ ] Stroke (dashes, taper, wave)
-- [ ] Gradient Fill and Stroke (linear/radial)
+- [x] Rectangle
+- [x] Rounded Rectangle
+- [x] Ellipse
+- [x] Polygon
+- [x] Star
+- [x] Pen
+- [x] Groups
+- [x] Fill
+- [ ] Stroke (dashes, taper, wave) (dashes done)
+- [x] Gradient Fill and Stroke (linear/radial)
 - [ ] Merge Paths
-- [ ] Offset Paths
+- [x] Offset Paths
 - [ ] Pucker & Bloat
-- [ ] Repeater
-- [ ] Round Corners
-- [ ] Trim Paths
+- [x] Repeater
+- [x] Round Corners
+- [x] Trim Paths
 - [ ] Twist
-- [ ] Wiggle Paths
+- [x] Wiggle Paths
 - [ ] Wiggle Transform
 - [ ] Zig Zag
 - [ ] Create Shapes from Text
@@ -576,23 +576,23 @@ Names here describe behavior. Inside the app, every feature uses IosEffects' own
 
 ### Masks, mattes, roto and tracking
 
-- [ ] Mask modes
-- [ ] Mask feather
+- [x] Mask modes
+- [x] Mask feather
 - [ ] Variable-width mask feather tool
-- [ ] Mask expansion
-- [ ] Mask Tracker
+- [x] Mask expansion
+- [x] Mask Tracker
 - [ ] Roto brush: segmentation + manual brush correction
 - [ ] Roto brush: propagation across frames
 - [ ] Roto brush: Refine Edge
 - [ ] Content-Aware Fill for video
-- [ ] Tracker: one-point
+- [x] Tracker: one-point
 - [ ] Tracker: two-point
 - [ ] Tracker: perspective corner pin
 - [ ] Tracker: planar-style
 - [ ] 3D Camera Tracker that creates a camera and track points
 - [ ] Stabilizer (smooth motion / no motion, crop, synthesize edges)
 - [ ] Face Tracking (outline and detailed features)
-- [ ] Track mattes on any layer
+- [x] Track mattes on any layer
 
 ### Paint and drawing
 

@@ -11,6 +11,11 @@
 - Text: `TextLayout` places characters. Still text is one picture; text with animators is drawn letter by letter in
   `Renderer+Text`. Animators, selectors and effects are all `ParameterOwner`s, so they share controls and keyframes.
   `TextRenderTests` draws every style, animator and preset into `fx-text-*.png`.
+- Outlines: `PathShape` is an `AnimatableValue` that blends as one piece. Masks (`Engine/Masks`) cut a layer before its
+  effects; mattes apply after them. Shape layers are a tree of `ShapeItem`s, worked out into a `ShapeDrawing` each frame.
+- Footage: files are copied to `Media/` in the project package. `FootageStore` decodes on the main thread while rendering.
+- Tracking: `MotionAnalyzer` runs off the main thread on small gray frames. `TestVideo` makes clips with known motion.
+  Use explicit RGB in tests; `CGColor(gray:)` has its own gamma.
 - All colors come from `Theme` via `@Environment(\.theme)`. No hardcoded colors in views.
 - Every edit must be undoable. Every numeric, color and point property is an `AnimatableProperty`.
 - Unit test interpolation, easing and the expression parser.
