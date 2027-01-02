@@ -151,7 +151,9 @@ extension EditorModel {
             shape.points.append(PathPoint(place))
             setPath(shape, of: active.reference, "Draw Path")
         } else {
-            drawing?.path = addOutline(PathShape(points: [PathPoint(place)], isClosed: false))
+            // Adding reads `drawing`, so it has to finish before `drawing` is changed.
+            let path = addOutline(PathShape(points: [PathPoint(place)], isClosed: false))
+            drawing?.path = path
         }
     }
 

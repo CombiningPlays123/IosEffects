@@ -64,7 +64,7 @@ jobs:
           path: screenshots
       - name: Show errors
         if: failure()
-        run: grep -E "error:|failed|\*\* TEST" test.log | sort -u | head -80 || true
+        run: grep -E "error:|failed|Fatal|\.test[A-Za-z]+\(\)$|\*\* TEST" test.log | sort -u | head -80 || true
 
   ipa:
     name: Unsigned IPA
