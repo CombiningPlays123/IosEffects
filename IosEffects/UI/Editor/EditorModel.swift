@@ -42,7 +42,7 @@ final class EditorModel {
     var snapsInGraph = true
     /// The property whose expression is being written.
     var expressionTarget: PropertyReference?
-    var showsEffects = false
+    var inspectorTab = InspectorTab.layer
     var isLooping = true
     /// Keeps Scale's proportions when one of its numbers changes.
     var linksScale = true
@@ -148,6 +148,8 @@ final class EditorModel {
         }
         edit("Add \(name)") { $0.insert(layer, above: selectedLayerID) }
         selectedLayerID = layer.id
+        // New text is there to be typed in.
+        if layer.isText { inspectorTab = .text }
     }
 
     /// Resizing content keeps an untouched anchor point in the middle.

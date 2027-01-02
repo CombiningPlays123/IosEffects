@@ -16,12 +16,14 @@ final class Renderer {
     let queue: MTLCommandQueue
     let pool: TexturePool
     private let rasterizer: SourceRasterizer
+    let glyphs: GlyphCache
+    let glyphPipeline: MTLRenderPipelineState
     let quadPipeline: MTLRenderPipelineState
     let adjustmentPipeline: MTLRenderPipelineState
     private let library: MTLLibrary
     /// Built the first time an effect needs them. `nil` records a shader that failed to load.
     private var effectPipelines: [String: MTLRenderPipelineState?] = [:]
-    private let accumulatePipeline: MTLRenderPipelineState
+    let accumulatePipeline: MTLRenderPipelineState
     private let blendPipeline: MTLRenderPipelineState
     private let resolvePipeline: MTLRenderPipelineState
 
@@ -37,6 +39,8 @@ final class Renderer {
 
         guard let quad = pipeline("quadVertex", "quadFragment", format: Self.workingFormat,
                                   blending: .oneMinusSourceAlpha),
+              let glyph = pipeline("glyphVertex", "glyphFragment", format: Self.workingFormat,
+                                   blending: .oneMinusSourceAlpha),
               let accumulate = pipeline("quadVertex", "quadFragment", format: Self.workingFormat, blending: .one),
               let blend = pipeline("screenVertex", "blendFragment", format: Self.workingFormat, blending: nil),
               let adjustment = pipeline("screenVertex", "adjustmentFragment", format: Self.workingFormat,
@@ -48,6 +52,8 @@ final class Renderer {
         self.queue = queue
         pool = TexturePool(device: device)
         rasterizer = SourceRasterizer(device: device, queue: queue)
+        glyphs = GlyphCache(rasterizer: rasterizer)
+        glyphPipeline = glyph
         self.library = library
         quadPipeline = quad
         adjustmentPipeline = adjustment
@@ -148,6 +154,10 @@ final class Renderer {
         var origin = SIMD2<Double>.zero
         var color: RGBA?
         var texture: MTLTexture?
+        /// Set for animated text, which is drawn one character at a time instead of from a picture.
+        var characters: TextLayout?
+        /// Scales animated text that stands in for another layer's picture.
+        var stretch = SIMD2<Double>(repeating: 1)
         /// Pooled textures go back after compositing.
         var isPooled = false
     }
@@ -173,7 +183,8 @@ final class Renderer {
             defer { if item.isPooled, let texture = item.texture { pool.give(texture) } }
             let layer = item.layer
             let isAdjustment = layer.content == .adjustment
-            if layer.blendMode == .normal && !layer.hasMotionBlur && !isAdjustment {
+            let isFaded = item.characters != nil && geometry.value(layer.transform.opacity, of: layer) < 100
+            if layer.blendMode == .normal && !layer.hasMotionBlur && !isAdjustment && !isFaded {
                 encoder.setRenderPipelineState(quadPipeline)
                 draw(item, geometry: geometry, weight: 1, scale: scope.scale, with: encoder)
                 continue
@@ -251,6 +262,8 @@ final class Renderer {
             guard let texture = renderStack(in: inner) else { return nil }
             item.texture = texture
             item.isPooled = true
+        case .text(let text) where layer.textAnimation.isActive:
+            item.characters = TextLayout.layout(for: text)
         default:
             guard let picture = rasterizer.picture(for: layer.content) else { return nil }
             item.texture = picture.texture
@@ -261,14 +274,17 @@ final class Renderer {
     }
 
     func drawIsolated(_ item: DrawItem, on target: MTLTexture, in scope: RenderScope) {
-        guard let encoder = makeEncoder(target, load: .clear, using: scope.buffer) else { return }
         let samples = item.layer.hasMotionBlur ? Self.motionBlurSamples : 1
-        encoder.setRenderPipelineState(samples > 1 ? accumulatePipeline : quadPipeline)
-        for index in 0..<samples {
+        let times = (0..<samples).map { index -> Double in
             // Spread across the open shutter, centered on the frame.
             let offset = samples > 1 ? (Double(index) + 0.5) / Double(samples) - 0.5 : 0
-            let sampleTime = scope.time + offset * Self.shutter / scope.composition.settings.frameRate
-            draw(item, geometry: LayerGeometry(composition: scope.composition, time: sampleTime),
+            return scope.time + offset * Self.shutter / scope.composition.settings.frameRate
+        }
+        if item.characters != nil { return drawIsolatedCharacters(item, on: target, times: times, in: scope) }
+        guard let encoder = makeEncoder(target, load: .clear, using: scope.buffer) else { return }
+        encoder.setRenderPipelineState(samples > 1 ? accumulatePipeline : quadPipeline)
+        for time in times {
+            draw(item, geometry: LayerGeometry(composition: scope.composition, time: time),
                  weight: 1 / Double(samples), scale: scope.scale, with: encoder)
         }
         encoder.endEncoding()
@@ -289,6 +305,10 @@ final class Renderer {
                       with encoder: MTLRenderCommandEncoder) {
         let layer = item.layer
         let screen = geometry.screenMatrix(for: layer)
+        if item.characters != nil {
+            drawCharacters(of: item, geometry: geometry, matrix: Self.toClip(geometry.size) * screen, with: encoder)
+            return
+        }
         // Two output pixels, measured in layer pixels.
         func padding(_ column: SIMD4<Double>) -> Double {
             let perspective = max(abs(screen[3].w), 1e-6)

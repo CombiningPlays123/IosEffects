@@ -81,7 +81,7 @@ struct CurveEditor: View {
     }
 
     private func set(_ points: [Vec2], mergeKey: String? = nil) {
-        model.setEffectValue(.curve(points), for: EffectParameterKey(effectID: effect.id, parameterID: parameter.id),
+        model.setEffectValue(.curve(points), for: EffectParameterKey(ownerID: effect.id, parameterID: parameter.id),
                              on: layer.id, mergeKey: mergeKey)
     }
 

@@ -1,7 +1,7 @@
 import Foundation
 
 /// One effect in a layer's stack.
-struct EffectInstance: Codable, Equatable, Identifiable, Sendable {
+struct EffectInstance: ParameterOwner, Codable, Equatable, Identifiable, Sendable {
     var id = UUID()
     /// Matches `EffectDefinition.id`.
     var type: String
@@ -12,7 +12,7 @@ struct EffectInstance: Codable, Equatable, Identifiable, Sendable {
 
 enum EffectValue: Codable, Equatable, Sendable {
     case number(AnimatableProperty<Double>)
-    /// Layer pixels; z is unused.
+    /// Layer pixels; effects leave z unused.
     case point(AnimatableProperty<Vec3>)
     case color(AnimatableProperty<RGBA>)
     case toggle(Bool)
@@ -26,6 +26,8 @@ struct EffectParameter: Identifiable, Sendable {
         case number(Double, ClosedRange<Double>, unit: String, step: Double)
         /// Default position as a fraction of the layer's size.
         case point(Double, Double)
+        /// X, Y and, on per-character 3D text, Z.
+        case vector(Vec3, unit: String, step: Double)
         case color(RGBA)
         case toggle(Bool)
         case choice(Int, [String])
@@ -57,6 +59,11 @@ struct EffectParameter: Identifiable, Sendable {
         Self(id: id, title: title, kind: .point(x, y))
     }
 
+    static func vector(_ id: String, _ title: String, _ value: Vec3 = .zero, unit: String = "",
+                       step: Double = 1) -> Self {
+        Self(id: id, title: title, kind: .vector(value, unit: unit, step: step))
+    }
+
     static func color(_ id: String, _ title: String, _ hex: UInt32) -> Self {
         Self(id: id, title: title, kind: .color(RGBA(hex: hex)))
     }
@@ -76,6 +83,7 @@ struct EffectParameter: Identifiable, Sendable {
         switch kind {
         case .number(let value, _, _, _): .number(AnimatableProperty(value))
         case .point(let x, let y): .point(AnimatableProperty(Vec3(x: x * layerSize.width, y: y * layerSize.height)))
+        case .vector(let value, _, _): .point(AnimatableProperty(value))
         case .color(let color): .color(AnimatableProperty(color))
         case .toggle(let value): .toggle(value)
         case .choice(let value, _): .choice(value)
@@ -83,6 +91,22 @@ struct EffectParameter: Identifiable, Sendable {
         case .curve: .curve([Vec2(x: 0, y: 0), Vec2(x: 1, y: 1)])
         }
     }
+}
+
+/// Something with a list of adjustable values: an effect, a text animator or a selector.
+protocol ParameterOwner {
+    var id: UUID { get }
+    var values: [String: EffectValue] { get set }
+    var parameters: [EffectParameter] { get }
+}
+
+extension ParameterOwner {
+    func value(_ id: String, layerSize: CGSize = .zero) -> EffectValue? {
+        values[id] ?? parameters.first { $0.id == id }?.defaultValue(layerSize: layerSize)
+    }
+
+    func choice(_ id: String) -> Int { if case .choice(let index) = value(id) { index } else { 0 } }
+    func isOn(_ id: String) -> Bool { if case .toggle(let isOn) = value(id) { isOn } else { false } }
 }
 
 extension EffectInstance {
@@ -94,30 +118,30 @@ extension EffectInstance {
     }
 
     var definition: EffectDefinition? { EffectLibrary.definition(type) }
-
-    func value(_ id: String, layerSize: CGSize = .zero) -> EffectValue? {
-        values[id] ?? definition?.parameters.first { $0.id == id }?.defaultValue(layerSize: layerSize)
-    }
+    var parameters: [EffectParameter] { definition?.parameters ?? [] }
 }
 
-/// Points at one parameter of one effect on a layer.
+/// Points at one parameter of one `ParameterOwner` on a layer.
 struct EffectParameterKey: Hashable, Sendable {
-    var effectID: UUID
+    var ownerID: UUID
     var parameterID: String
 
-    var propertyID: String { "fx.\(effectID.uuidString).\(parameterID)" }
+    var propertyID: String { "fx.\(ownerID.uuidString).\(parameterID)" }
 }
 
 extension Layer {
     var hasActiveEffects: Bool { effects.contains { $0.isEnabled && $0.definition != nil } }
 
     private func value(_ key: EffectParameterKey) -> EffectValue? {
-        effects.first { $0.id == key.effectID }?.value(key.parameterID)
+        parameterOwners.first { $0.owner.id == key.ownerID }?.owner.value(key.parameterID)
     }
 
     mutating func setValue(_ value: EffectValue, for key: EffectParameterKey) {
-        guard let index = effects.firstIndex(where: { $0.id == key.effectID }) else { return }
-        effects[index].values[key.parameterID] = value
+        if let index = effects.firstIndex(where: { $0.id == key.ownerID }) {
+            effects[index].values[key.parameterID] = value
+        } else {
+            textAnimation.setValue(value, for: key)
+        }
     }
 
     subscript(number key: EffectParameterKey) -> AnimatableProperty<Double> {
@@ -136,8 +160,8 @@ extension Layer {
     }
 
     /// The animatable property behind an effect parameter, or `nil` for switches and menus.
-    func property(for parameter: EffectParameter, of effect: EffectInstance) -> LayerProperty? {
-        let key = EffectParameterKey(effectID: effect.id, parameterID: parameter.id)
+    func property(for parameter: EffectParameter, of owner: some ParameterOwner) -> LayerProperty? {
+        let key = EffectParameterKey(ownerID: owner.id, parameterID: parameter.id)
         switch parameter.kind {
         case .number(_, let range, let unit, let step):
             return LayerProperty(id: key.propertyID, title: parameter.title, unit: unit,
@@ -145,6 +169,10 @@ extension Layer {
         case .point:
             return LayerProperty(id: key.propertyID, title: parameter.title, reference: .vector(\.[point: key]),
                                  componentCount: 2)
+        case .vector(_, let unit, let step):
+            return LayerProperty(id: key.propertyID, title: parameter.title, unit: unit,
+                                 reference: .vector(\.[point: key]),
+                                 componentCount: isPerCharacter3D ? 3 : 2, scrubStep: step)
         case .color:
             return LayerProperty(id: key.propertyID, title: parameter.title, reference: .color(\.[color: key]),
                                  componentCount: 3, scrubStep: 0.005, range: 0...1)
@@ -153,18 +181,27 @@ extension Layer {
         }
     }
 
-    var effectProperties: [LayerProperty] {
-        effects.flatMap { effect in
-            (effect.definition?.parameters ?? []).compactMap { property(for: $0, of: effect) }
-        }
+    /// Everything on the layer that has parameters, with the name the timeline gives it.
+    private var parameterOwners: [(title: String, owner: any ParameterOwner)] {
+        effects.map { ($0.definition?.title ?? "", $0) }
+            + textAnimation.animators.flatMap { animator -> [(title: String, owner: any ParameterOwner)] in
+                [(animator.name, animator)] + animator.selectors.map { ("\(animator.name) \($0.kind.title)", $0) }
+            }
     }
 
-    /// Transform properties plus every animated effect parameter: what the timeline shows.
+    private func properties(of owner: some ParameterOwner) -> [LayerProperty] {
+        owner.parameters.compactMap { property(for: $0, of: owner) }
+    }
+
+    /// Every animatable parameter of the layer's effects, text animators and selectors.
+    var effectProperties: [LayerProperty] { parameterOwners.flatMap { properties(of: $0.owner) } }
+
+    /// Transform properties plus every animated parameter: what the timeline shows.
     var timelineProperties: [LayerProperty] {
-        properties + effects.flatMap { effect in
-            (effect.definition?.parameters ?? []).compactMap { parameter -> LayerProperty? in
-                guard var property = property(for: parameter, of: effect), property.isAnimated(in: self) else { return nil }
-                property.title = "\(effect.definition?.title ?? ""): \(property.title)"
+        properties + parameterOwners.flatMap { title, owner in
+            properties(of: owner).filter { $0.isAnimated(in: self) }.map {
+                var property = $0
+                property.title = "\(title): \(property.title)"
                 return property
             }
         }

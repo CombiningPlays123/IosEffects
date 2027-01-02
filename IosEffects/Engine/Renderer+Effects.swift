@@ -11,11 +11,11 @@ extension Renderer {
         let geometry = scope.geometry
         var padding = item.layer.effects.reduce(0.0) { sum, effect in
             guard effect.isEnabled, let definition = effect.definition else { return sum }
-            return sum + max(definition.padding(EffectValues(effect, definition: definition, layer: item.layer,
+            return sum + max(definition.padding(EffectValues(effect, layer: item.layer,
                                                              layerSize: layerSize, geometry: geometry)), 0)
         }
         let far = item.origin + item.size - item.layerSize
-        padding += max(-item.origin.x, -item.origin.y, far.x, far.y, 0)
+        padding += max(-item.origin.x, -item.origin.y, far.x, far.y, overflow(of: item, geometry: geometry))
         // Enough for any border that could still be seen, without letting textures grow without limit.
         padding = min(padding.rounded(.up), max(geometry.size.x, geometry.size.y) / 2)
         let longest = max(item.layerSize.x, item.layerSize.y) + 2 * padding
@@ -27,6 +27,7 @@ extension Renderer {
         var result = item
         result.texture = image
         result.color = nil
+        result.characters = nil
         result.isPooled = true
         result.origin = SIMD2(repeating: -padding)
         result.size = canvas.size
@@ -67,7 +68,7 @@ extension Renderer {
             let seed = withUnsafeBytes(of: effect.id.uuid) { $0.loadUnaligned(as: UInt64.self) }
             let context = EffectContext(
                 input: image,
-                values: EffectValues(effect, definition: definition, layer: layer, layerSize: layerSize,
+                values: EffectValues(effect, layer: layer, layerSize: layerSize,
                                      geometry: scope.geometry),
                 canvas: canvas, time: layer.layerTime(at: scope.time),
                 frameRate: scope.composition.settings.frameRate, seed: seed, renderer: self, buffer: scope.buffer,
@@ -102,6 +103,7 @@ extension Renderer {
         let stretch = canvas.layerSize / item.layerSize
         item.size *= stretch
         item.origin *= stretch
+        item.stretch = stretch
         item.layerSize = canvas.layerSize
         return drawSource(item, on: canvas, in: scope)
     }
@@ -112,6 +114,15 @@ extension Renderer {
         guard let target = pool.take(width: canvas.width, height: canvas.height),
               let encoder = makeEncoder(target, load: .clear, using: scope.buffer) else { return nil }
         let matrix = Self.toClip(canvas.size) * .translation(SIMD3(canvas.padding, canvas.padding, 0))
+        if item.characters != nil {
+            var original = item
+            original.layerSize /= item.stretch
+            drawCharacters(of: item, geometry: scope.geometry,
+                           matrix: matrix * .scale(SIMD3(item.stretch.x, item.stretch.y, 1))
+                               * flatMatrix(for: original, geometry: scope.geometry), with: encoder)
+            encoder.endEncoding()
+            return target
+        }
         encoder.setRenderPipelineState(quadPipeline)
         drawQuad(item, matrix: matrix, padding: SIMD2(repeating: 2 / canvas.scale), opacity: 1, with: encoder)
         encoder.endEncoding()

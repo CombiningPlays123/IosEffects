@@ -1,5 +1,21 @@
 import SwiftUI
 
+enum InspectorTab: Hashable {
+    case layer, text, effects
+
+    static func tabs(for layer: Layer) -> [InspectorTab] {
+        [.layer] + (layer.isText ? [.text] : []) + (layer.content.supportsEffects ? [.effects] : [])
+    }
+
+    func title(for layer: Layer) -> String {
+        switch self {
+        case .layer: "Layer"
+        case .text: "Text"
+        case .effects: layer.effects.isEmpty ? "Effects" : "Effects (\(layer.effects.count))"
+        }
+    }
+}
+
 struct InspectorView: View {
     var model: EditorModel
 
@@ -16,20 +32,25 @@ struct InspectorView: View {
                     .foregroundStyle(theme.text.color)
                     .onSubmit(model.endGesture)
 
-                    if layer.content.supportsEffects {
-                        Picker("Show", selection: Binding { model.showsEffects } set: { model.showsEffects = $0 }) {
-                            Text("Layer").tag(false)
-                            Text(layer.effects.isEmpty ? "Effects" : "Effects (\(layer.effects.count))").tag(true)
+                    let tabs = InspectorTab.tabs(for: layer)
+                    let tab = tabs.contains(model.inspectorTab) ? model.inspectorTab : .layer
+                    if tabs.count > 1 {
+                        Picker("Show", selection: Binding { tab } set: { model.inspectorTab = $0 }) {
+                            ForEach(tabs, id: \.self) { Text($0.title(for: layer)).tag($0) }
                         }
                         .pickerStyle(.segmented)
                     }
-                    if model.showsEffects && layer.content.supportsEffects {
+                    switch tab {
+                    case .effects:
                         EffectStack(model: model, layer: layer)
-                    } else {
+                    case .text:
+                        ContentEditor(model: model, layer: layer)
+                        section("Animation") { TextAnimationEditor(model: model, layer: layer) }
+                    case .layer:
                         section("Transform") {
                             ForEach(layer.properties) { PropertyEditor(model: model, layer: layer, property: $0) }
                         }
-                        ContentEditor(model: model, layer: layer)
+                        if !layer.isText { ContentEditor(model: model, layer: layer) }
                         section("Layer") { LayerOptions(model: model, layer: layer) }
                     }
                 }

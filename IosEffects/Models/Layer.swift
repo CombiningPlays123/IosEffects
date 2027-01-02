@@ -23,6 +23,8 @@ struct Layer: Codable, Equatable, Identifiable, Sendable {
     var effects: [EffectInstance] = []
     /// When set, maps layer seconds to seconds in the layer's source.
     var timeRemap: AnimatableProperty<Double>?
+    /// Moves, styles and reveals single characters. Only text layers use it.
+    var textAnimation = TextAnimation()
 
     func isActive(at time: Double) -> Bool {
         // The tolerance keeps rounding from hiding a layer on its first frame.
@@ -53,6 +55,7 @@ extension Layer {
         cameraZoom = try c.decodeIfPresent(AnimatableProperty<Double>.self, forKey: .cameraZoom) ?? cameraZoom
         effects = try c.decodeIfPresent([EffectInstance].self, forKey: .effects) ?? []
         timeRemap = try c.decodeIfPresent(AnimatableProperty<Double>.self, forKey: .timeRemap)
+        textAnimation = try c.decodeIfPresent(TextAnimation.self, forKey: .textAnimation) ?? textAnimation
     }
 }
 

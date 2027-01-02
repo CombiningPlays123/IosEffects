@@ -107,13 +107,13 @@ enum BuiltInPresets {
         }
     }
 
-    private static func animated<Value>(_ keyframes: [Keyframe<Value>]) -> AnimatableProperty<Value> {
+    static func animated<Value>(_ keyframes: [Keyframe<Value>]) -> AnimatableProperty<Value> {
         var property = AnimatableProperty(keyframes[0].value)
         for keyframe in keyframes { property.insert(keyframe) }
         return property
     }
 
-    private static func settling<Value>(_ keys: [(Double, Value)]) -> AnimatableProperty<Value> {
+    static func settling<Value>(_ keys: [(Double, Value)]) -> AnimatableProperty<Value> {
         animated(keys.map { time, value in
             var keyframe = Keyframe(time: time, value: value)
             keyframe.timing.setEases([TemporalEase(speed: 0, influence: 0.75)], side: .incoming)

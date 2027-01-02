@@ -88,7 +88,7 @@ private struct EffectCard: View {
                 let curves = definition.parameters.filter { if case .curve = $0.kind { true } else { false } }
                 if !curves.isEmpty { CurveEditor(model: model, layer: layer, effect: effect, parameters: curves) }
                 ForEach(definition.parameters) {
-                    EffectParameterEditor(model: model, layer: layer, effect: effect, parameter: $0)
+                    ParameterEditor(model: model, layer: layer, owner: effect, parameter: $0)
                 }
             }
         }
@@ -152,67 +152,5 @@ private struct EffectCard: View {
         guard let index = layer.effects.firstIndex(where: { $0.id == effect.id }),
               layer.effects.indices.contains(index + offset) else { return }
         model.moveEffect(effect.id, onto: layer.effects[index + offset].id, layerID: layer.id)
-    }
-}
-
-/// The right control for one parameter.
-private struct EffectParameterEditor: View {
-    var model: EditorModel
-    var layer: Layer
-    var effect: EffectInstance
-    var parameter: EffectParameter
-
-    @Environment(\.theme) private var theme
-
-    private var key: EffectParameterKey { EffectParameterKey(effectID: effect.id, parameterID: parameter.id) }
-
-    var body: some View {
-        if let property = layer.property(for: parameter, of: effect) {
-            PropertyEditor(model: model, layer: layer, property: property)
-        } else {
-            control
-                .font(.callout)
-                .foregroundStyle(theme.text.color)
-                .padding(.leading, 34)
-                .frame(minHeight: 34)
-        }
-    }
-
-    @ViewBuilder
-    private var control: some View {
-        switch parameter.kind {
-        case .toggle:
-            Toggle(parameter.title, isOn: Binding {
-                if case .toggle(let isOn) = effect.value(parameter.id) { isOn } else { false }
-            } set: { set(.toggle($0)) })
-        case .choice(_, let options):
-            picker(Binding {
-                if case .choice(let index) = effect.value(parameter.id) { index } else { 0 }
-            } set: { set(.choice($0)) }) {
-                ForEach(Array(options.enumerated()), id: \.offset) { Text($0.element).tag($0.offset) }
-            }
-        case .layer:
-            picker(Binding {
-                if case .layer(let id) = effect.value(parameter.id) { id } else { nil }
-            } set: { set(.layer($0)) }) {
-                Text("None").tag(UUID?.none)
-                ForEach(model.composition.layers.filter { $0.id != layer.id && $0.content.isDrawable }) {
-                    Text($0.name).tag(UUID?.some($0.id))
-                }
-            }
-        case .number, .point, .color, .curve:
-            EmptyView()
-        }
-    }
-
-    private func set(_ value: EffectValue) { model.setEffectValue(value, for: key, on: layer.id) }
-
-    private func picker<Value: Hashable>(_ selection: Binding<Value>,
-                                         @ViewBuilder options: () -> some View) -> some View {
-        HStack {
-            Text(parameter.title)
-            Spacer()
-            Picker(parameter.title, selection: selection, content: options).labelsHidden()
-        }
     }
 }

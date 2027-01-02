@@ -48,7 +48,7 @@ struct PropertyEditor: View {
         .frame(minHeight: 34)
     }
 
-    private var isScale: Bool { property.id == "scale" }
+    private var isScale: Bool { property.componentCount > 1 && (property.id == "scale" || property.id.hasSuffix(".scale")) }
 
     private var linkButton: some View {
         Button { model.linksScale.toggle() } label: {

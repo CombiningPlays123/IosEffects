@@ -62,21 +62,21 @@ struct EffectValues {
     /// Every parameter in order, ready for a shader.
     let packed: [SIMD4<Float>]
 
-    init(_ effect: EffectInstance, definition: EffectDefinition, layer: Layer, layerSize: CGSize,
-         geometry: LayerGeometry) {
+    init(_ owner: some ParameterOwner, layer: Layer, layerSize: CGSize = .zero, geometry: LayerGeometry) {
+        let parameters = owner.parameters
         var numbers: [String: SIMD4<Double>] = [:]
         var curves: [String: [Vec2]] = [:]
         var layers: [String: UUID] = [:]
-        for parameter in definition.parameters {
+        for parameter in parameters {
             var result = SIMD4<Double>.zero
-            switch effect.values[parameter.id] ?? parameter.defaultValue(layerSize: layerSize) {
+            switch owner.values[parameter.id] ?? parameter.defaultValue(layerSize: layerSize) {
             case .number(let property):
                 result.x = geometry.value(property, of: layer)
                 // Expressions can produce anything, so hold results to what the shader expects.
                 if case .number(_, let range, _, _) = parameter.kind { result.x = result.x.clamped(to: range) }
             case .point(let property):
                 let point = geometry.value(property, of: layer)
-                result = SIMD4(point.x, point.y, 0, 0)
+                result = SIMD4(point.x, point.y, point.z, 0)
             case .color(let property):
                 let color = geometry.value(property, of: layer)
                 result = SIMD4(color.r, color.g, color.b, color.a)
@@ -90,11 +90,12 @@ struct EffectValues {
         self.numbers = numbers
         self.curves = curves
         self.layers = layers
-        packed = definition.parameters.map { SIMD4<Float>(numbers[$0.id] ?? .zero) }
+        packed = parameters.map { SIMD4<Float>(numbers[$0.id] ?? .zero) }
     }
 
     func number(_ id: String) -> Double { numbers[id]?.x ?? 0 }
     func point(_ id: String) -> SIMD2<Double> { numbers[id].map { SIMD2($0.x, $0.y) } ?? .zero }
+    func vector(_ id: String) -> SIMD3<Double> { numbers[id].map { SIMD3($0.x, $0.y, $0.z) } ?? .zero }
     func color(_ id: String) -> SIMD4<Float> { SIMD4<Float>(numbers[id] ?? .zero) }
     func isOn(_ id: String) -> Bool { number(id) != 0 }
     func choice(_ id: String) -> Int { Int(number(id)) }

@@ -62,17 +62,28 @@ enum DemoProject {
         model.selectedLayerID = layer.id
         model.seek(to: 2)
         switch screen {
-        case "inspector", "fonts":
+        case "inspector":
+            return true
+        case "text-animators":
+            model.seek(to: 0)
+            if let preset = BuiltInTextPresets.all.first(where: { $0.name == "Rise Up" }) {
+                model.applyTextPreset(preset, to: layer.id)
+            }
+            model.seek(to: 0.6)
+            model.inspectorTab = .text
+            return true
+        case "text", "fonts", "text-presets":
+            model.inspectorTab = .text
             return true
         case "effects":
             model.addEffect(.shake, to: layer.id)
             model.addEffect(.curves, to: layer.id)
             model.addEffect(.deepGlow, to: layer.id)
-            model.showsEffects = true
+            model.inspectorTab = .effects
             model.addEffect(.rgbSplit, to: model.composition.layers[1].id)
             return true
         case "browser":
-            model.showsEffects = true
+            model.inspectorTab = .effects
             return true
         case "expression":
             model.expressionTarget = PropertyReference(layerID: layer.id, propertyID: "rotationZ")

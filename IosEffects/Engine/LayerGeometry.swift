@@ -57,14 +57,21 @@ struct LayerGeometry {
             return flat
         }
         let camera = self.camera
-        let center = size / 2
-        let projection = double4x4(rows: [
-            SIMD4(camera.zoom, 0, center.x, 0),
-            SIMD4(0, camera.zoom, center.y, 0),
+        return Self.projection(center: size / 2, zoom: camera.zoom) * camera.view * world
+    }
+
+    private static func projection(center: SIMD2<Double>, zoom: Double) -> double4x4 {
+        double4x4(rows: [
+            SIMD4(zoom, 0, center.x, 0),
+            SIMD4(0, zoom, center.y, 0),
             SIMD4(0, 0, 1, -1), // clips anything closer than one pixel
             SIMD4(0, 0, 1, 0)
         ])
-        return projection * camera.view * world
+    }
+
+    /// A camera that faces `center` and leaves everything at z = 0 where it is.
+    static func frontView(center: SIMD2<Double>, zoom: Double) -> double4x4 {
+        projection(center: center, zoom: zoom) * .translation(SIMD3(-center.x, -center.y, zoom))
     }
 
     private func parentMatrix(for layer: Layer, as3D: Bool) -> double4x4 {
