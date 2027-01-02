@@ -8,6 +8,7 @@ struct TrackerBox {
     let outer: [CGPoint]
     let center: CGPoint
 
+    @MainActor
     init?(_ session: TrackingSession, model: EditorModel, transform: ViewerTransform) {
         guard let layer = model.composition.layer(session.layerID) else { return nil }
         let plane = PlaneProjection(model.geometry.screenMatrix(for: layer))

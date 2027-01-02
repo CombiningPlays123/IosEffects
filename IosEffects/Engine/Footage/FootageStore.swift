@@ -232,7 +232,7 @@ final class FootageStore {
     }
 
     /// Reads a picture upright, no larger than needed.
-    static func still(_ url: URL, maxSide: Int) -> CGImage? {
+    nonisolated static func still(_ url: URL, maxSide: Int) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         return CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,

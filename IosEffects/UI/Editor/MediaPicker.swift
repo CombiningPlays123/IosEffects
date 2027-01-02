@@ -17,7 +17,7 @@ private struct PickedMedia: Transferable {
     }
 
     /// The file is gone once this returns, so it's copied first.
-    private static func receive(_ file: ReceivedTransferredFile) throws -> PickedMedia {
+    @Sendable private static func receive(_ file: ReceivedTransferredFile) throws -> PickedMedia {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let copy = folder.appending(path: file.file.lastPathComponent)
