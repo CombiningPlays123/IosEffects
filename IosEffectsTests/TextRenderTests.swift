@@ -221,7 +221,7 @@ final class TextRenderTests: XCTestCase {
             let texture = try await render(layer, background: 0x30343C)
             pictures.append((title, try Gallery.image(texture)))
         }
-        try Gallery.write("text-animators", pictures)
+        try Gallery.write("fx-text-animators", pictures)
     }
 
     // MARK: Presets
@@ -254,7 +254,7 @@ final class TextRenderTests: XCTestCase {
                 pictures.append((preset.name, try Gallery.image(texture)))
             }
         }
-        try Gallery.write("text-presets", pictures, columns: 8)
+        try Gallery.write("fx-text-presets", pictures, columns: 8)
     }
 
     func testPresetsFitTheTextSize() throws {
@@ -299,6 +299,6 @@ final class TextRenderTests: XCTestCase {
             let texture = try await render(layer, background: 0x30343C)
             pictures.append((title, try Gallery.image(texture)))
         }
-        try Gallery.write("text-styles", pictures)
+        try Gallery.write("fx-text-styles", pictures)
     }
 }

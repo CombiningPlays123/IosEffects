@@ -61,6 +61,9 @@ struct InspectorView: View {
                 .id(layer.id)
             }
         }
+        #if DEBUG
+        .defaultScrollAnchor(DemoProject.screen == "text-animators" ? .bottom : .top)
+        #endif
         .tint(theme.accent.color)
         .sheet(item: Binding { model.expressionTarget } set: { model.expressionTarget = $0 }) { target in
             ExpressionEditor(model: model, target: target)

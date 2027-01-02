@@ -10,7 +10,7 @@
 - `EffectTests` draws every effect and preset into `fx-*.png` in the `screenshots` artifact. Look at them after changes.
 - Text: `TextLayout` places characters. Still text is one picture; text with animators is drawn letter by letter in
   `Renderer+Text`. Animators, selectors and effects are all `ParameterOwner`s, so they share controls and keyframes.
-  `TextRenderTests` draws every style, animator and preset into `text-*.png`.
+  `TextRenderTests` draws every style, animator and preset into `fx-text-*.png`.
 - All colors come from `Theme` via `@Environment(\.theme)`. No hardcoded colors in views.
 - Every edit must be undoable. Every numeric, color and point property is an `AnimatableProperty`.
 - Unit test interpolation, easing and the expression parser.
