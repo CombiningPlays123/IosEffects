@@ -29,7 +29,8 @@ enum GlyphPainter {
             CTFontDrawGlyphs(glyph.font, &id, &origin, 1, context)
         case .stroke:
             guard let path = CTFontCreatePathForGlyph(glyph.font, glyph.id, nil) else { return }
-            context.addPath(path)
+            // Some fonts build letters from overlapping pieces, which would show up as seams.
+            context.addPath(path.normalized(using: .winding))
             context.setStrokeColor(color.cgColor)
             context.setLineWidth(strokeWidth)
             context.setLineJoin(.round)
