@@ -188,7 +188,13 @@ extension PathShape {
     /// Adds a point without changing the outline.
     mutating func insertPoint(onSegment index: Int, at t: Double) {
         guard index < segmentCount else { return }
-        let (front, back) = segment(index).split(at: t)
+        let whole = segment(index)
+        if whole.isStraight {
+            // A plain corner: handles along the line would only get in the way.
+            points.insert(PathPoint(whole.point(at: t)), at: index + 1)
+            return
+        }
+        let (front, back) = whole.split(at: t)
         let next = (index + 1) % points.count
         points[index].tangentOut = front.b - front.a
         points[next].tangentIn = back.c - back.d
