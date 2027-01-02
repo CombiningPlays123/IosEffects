@@ -39,11 +39,13 @@ final class EffectContext {
     private let buffer: MTLCommandBuffer
     private let imageAtOffset: (Double) -> MTLTexture?
     private let imageOfLayer: (UUID) -> MTLTexture?
+    private let person: (FootageStore.PersonQuality) -> MTLTexture?
     private var temporaries: [MTLTexture] = []
 
     init(input: MTLTexture, values: EffectValues, canvas: EffectCanvas, time: Double, frameRate: Double, seed: UInt64,
          renderer: Renderer, buffer: MTLCommandBuffer, imageAtOffset: @escaping (Double) -> MTLTexture?,
-         imageOfLayer: @escaping (UUID) -> MTLTexture?) {
+         imageOfLayer: @escaping (UUID) -> MTLTexture?,
+         person: @escaping (FootageStore.PersonQuality) -> MTLTexture? = { _ in nil }) {
         self.input = input
         self.values = values
         self.canvas = canvas
@@ -54,6 +56,7 @@ final class EffectContext {
         self.buffer = buffer
         self.imageAtOffset = imageAtOffset
         self.imageOfLayer = imageOfLayer
+        self.person = person
     }
 
     func number(_ id: String) -> Double { values.number(id) }
@@ -87,6 +90,9 @@ final class EffectContext {
         temporaries.append(image)
         return image
     }
+
+    /// Where people are in the layer's footage, covering the layer's own area. `nil` for other layers.
+    func personImage(_ quality: FootageStore.PersonQuality) -> MTLTexture? { person(quality) }
 
     /// Gaussian blur. `radius` is in layer pixels and about twice the standard deviation.
     func blur(_ texture: MTLTexture, radius: Double, horizontal: Bool = true, vertical: Bool = true) -> MTLTexture {

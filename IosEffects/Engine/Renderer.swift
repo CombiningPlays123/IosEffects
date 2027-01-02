@@ -18,6 +18,7 @@ final class Renderer {
     private let rasterizer: SourceRasterizer
     let glyphs: GlyphCache
     let maskRasterizer: MaskRasterizer
+    let footage: FootageStore
     let glyphPipeline: MTLRenderPipelineState
     let quadPipeline: MTLRenderPipelineState
     let adjustmentPipeline: MTLRenderPipelineState
@@ -55,6 +56,7 @@ final class Renderer {
         rasterizer = SourceRasterizer(device: device, queue: queue)
         glyphs = GlyphCache(rasterizer: rasterizer)
         maskRasterizer = MaskRasterizer(device: device)
+        footage = FootageStore(device: device, queue: queue)
         glyphPipeline = glyph
         self.library = library
         quadPipeline = quad
@@ -272,6 +274,11 @@ final class Renderer {
             guard let texture = renderStack(in: inner) else { return nil }
             item.texture = texture
             item.isPooled = true
+        case .footage(let content):
+            guard let texture = footage.texture(
+                for: content, at: layer.sourceTime(at: scope.time, geometry: scope.geometry), layerID: layer.id,
+                scale: scope.scale) else { return nil }
+            item.texture = texture
         case .text(let text) where layer.textAnimation.isActive:
             item.characters = TextLayout.layout(for: text)
         case .shape where layer.shapes != nil:

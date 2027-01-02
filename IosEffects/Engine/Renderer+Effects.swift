@@ -89,7 +89,12 @@ extension Renderer {
                 imageAtOffset: { [unowned self] offset in
                     self.image(of: layer, effects: index, canvas: canvas, in: scope.moved(by: offset))
                 },
-                imageOfLayer: { [unowned self] id in self.sourceImage(ofLayer: id, on: canvas, in: scope) })
+                imageOfLayer: { [unowned self] id in self.sourceImage(ofLayer: id, on: canvas, in: scope) },
+                person: { [unowned self] quality in
+                    guard let footage = layer.footage else { return nil }
+                    return self.footage.person(in: footage, at: layer.sourceTime(at: scope.time, geometry: scope.geometry),
+                                               layerID: layer.id, scale: scope.scale, quality: quality)
+                })
             let output = definition.render(context)
             context.finish(keeping: output)
             if output !== image { pool.give(image) }

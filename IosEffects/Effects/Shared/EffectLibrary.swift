@@ -11,7 +11,7 @@ enum EffectLibrary {
         .opticsCompensation,
         .gradientRamp, .fourColorGradient, .fractalNoise, .lensFlare, .lightRays, .stroke, .checkerboard, .grid,
         .shake, .echo, .posterizeTime, .pixelMotionBlur,
-        .chromaKey, .lumaKey, .simpleChoker, .matteChoker,
+        .personMatte, .chromaKey, .lumaKey, .simpleChoker, .matteChoker,
         .linearWipe, .radialWipe, .venetianBlinds, .blockDissolve, .gradientWipe,
         .dropShadow, .bevel, .setMatte, .forceMotionBlur
     ]

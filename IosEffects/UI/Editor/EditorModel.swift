@@ -37,6 +37,11 @@ final class EditorModel {
     /// The outline whose points can be moved in the viewer.
     var editedPath: PathReference?
     var selectedPathPoint: Int?
+    /// The spot being chosen for tracking.
+    var trackingSession: TrackingSession?
+    /// Fraction finished while a video is analyzed, otherwise `nil`.
+    var trackingProgress: Double?
+    var trackingError: String?
     var selectedKeyframes: Set<KeyframeReference> = []
     /// While on, tapping keyframes adds to the selection.
     var isMultiSelecting = false
@@ -57,7 +62,8 @@ final class EditorModel {
 
     @ObservationIgnored let renderer: Renderer?
     @ObservationIgnored let cache = FrameCache()
-    @ObservationIgnored private let url: URL
+    @ObservationIgnored let url: URL
+    @ObservationIgnored var trackingTask: Task<Void, Never>?
     @ObservationIgnored private let store: ProjectStore
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var playTask: Task<Void, Never>?
@@ -69,6 +75,7 @@ final class EditorModel {
         self.store = store
         compositionPath = [project.mainCompositionID]
         renderer = Renderer()
+        renderer?.footage.directory = MediaImporter.directory(in: url)
     }
 
     // MARK: Reading
@@ -137,7 +144,7 @@ final class EditorModel {
 
     // MARK: Layers
 
-    func addLayer(_ content: LayerContent, name: String, label: LayerLabel) {
+    func addLayer(_ content: LayerContent, name: String, label: LayerLabel, mergeKey: String? = nil) {
         let center = Vec3(x: Double(settings.width) / 2, y: Double(settings.height) / 2)
         var layer = Layer(name: name, content: content,
                           transform: LayerTransform(anchorPoint: .zero, position: center),
@@ -152,7 +159,7 @@ final class EditorModel {
             let anchor = Vec3(x: size.width / 2, y: size.height / 2)
             layer.transform = LayerTransform(anchorPoint: anchor, position: center)
         }
-        edit("Add \(name)") { $0.insert(layer, above: selectedLayerID) }
+        edit("Add \(name)", mergeKey: mergeKey) { $0.insert(layer, above: selectedLayerID) }
         selectedLayerID = layer.id
         // New text is there to be typed in.
         if layer.isText { inspectorTab = .text }
@@ -211,6 +218,7 @@ final class EditorModel {
         selectedLayerID = nil
         selectedKeyframes = []
         drawing = nil
+        cancelTracking()
         seek(to: 0)
     }
 

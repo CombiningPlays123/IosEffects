@@ -59,8 +59,8 @@ enum SpeedRamp: String, CaseIterable, Identifiable {
 }
 
 extension Layer {
-    /// Only compositions have a time of their own to remap.
-    var supportsTimeRemap: Bool { if case .precomp = content { true } else { false } }
+    /// Only compositions and videos have a time of their own to remap.
+    var supportsTimeRemap: Bool { if case .precomp = content { true } else { footage?.kind == .video } }
 
     /// The layer's visible stretch in layer seconds.
     var layerTimeRange: ClosedRange<Double> {

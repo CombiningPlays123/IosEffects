@@ -8,7 +8,15 @@ struct DrawingBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if let session = model.drawing {
+            if let progress = model.trackingProgress {
+                ProgressView(value: progress).frame(width: 110).padding(.horizontal, 12)
+                button("Stop", action: model.cancelTracking)
+            } else if model.trackingSession != nil {
+                icon("Track backward", "backward.frame") { model.track(.backward) }
+                button("Track Both Ways") { model.track(.both) }
+                icon("Track forward", "forward.frame") { model.track(.forward) }
+                icon("Cancel tracking", "xmark", action: model.cancelTracking)
+            } else if let session = model.drawing {
                 Text(hint(for: session)).lineLimit(1).padding(.horizontal, 10)
                 button(model.drawing?.path == nil ? "Cancel" : "Done", action: model.finishDrawing)
             } else if model.activePath != nil {

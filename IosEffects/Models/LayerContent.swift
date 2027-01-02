@@ -8,11 +8,12 @@ enum LayerContent: Codable, Hashable, Sendable {
     case adjustment
     case precomp(compositionID: UUID)
     case camera
+    case footage(FootageContent)
 
     /// Whether the layer itself puts pixels on screen.
     var isDrawable: Bool {
         switch self {
-        case .solid, .shape, .text, .precomp: true
+        case .solid, .shape, .text, .precomp, .footage: true
         case .null, .adjustment, .camera: false
         }
     }
@@ -29,6 +30,7 @@ enum LayerContent: Codable, Hashable, Sendable {
         case .adjustment: "circle.lefthalf.filled"
         case .precomp: "square.stack.3d.up.fill"
         case .camera: "video.fill"
+        case .footage(let footage): footage.kind == .video ? "film" : "photo"
         }
     }
 }

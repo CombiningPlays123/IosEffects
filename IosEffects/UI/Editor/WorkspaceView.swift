@@ -10,6 +10,10 @@ struct WorkspaceView: View {
     @State private var split = 0.55
     @State private var splitAtDragStart = 0.55
     @State private var showsInspector = false
+    @State private var inspectorSize = Self.smallInspector
+    @State private var mediaSource: MediaSource?
+
+    private static let smallInspector = PresentationDetent.fraction(0.38)
 
     var body: some View {
         GeometryReader { proxy in
@@ -30,8 +34,8 @@ struct WorkspaceView: View {
         .toolbar { toolbar }
         .sheet(isPresented: $showsInspector) {
             InspectorView(model: model)
-                .presentationDetents([.fraction(0.38), .large])
-                .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.38)))
+                .presentationDetents([Self.smallInspector, .large], selection: $inspectorSize)
+                .presentationBackgroundInteraction(.enabled(upThrough: Self.smallInspector))
                 .presentationBackground(theme.panel.color)
                 .presentationDragIndicator(.visible)
         }
@@ -40,14 +44,26 @@ struct WorkspaceView: View {
         } message: {
             Text(model.saveError ?? "")
         }
+        .modifier(MediaPicker(model: model, source: $mediaSource))
+        .alert("Couldn’t Track", isPresented: Binding { model.trackingError != nil } set: { _ in model.trackingError = nil }) {
+            Button("OK") {}
+        } message: {
+            Text(model.trackingError ?? "")
+        }
+        // Drawing and placing happen in the viewer, so it has to be in reach.
+        .onChange(of: model.usesViewerTouches) { _, isOn in if isOn { inspectorSize = Self.smallInspector } }
         .onChange(of: model.selectedLayerID) { _, id in if id == nil { showsInspector = false } }
         .onChange(of: scenePhase) { _, phase in
             guard phase != .active else { return }
             model.stop()
             model.saveNow()
-            if phase == .background { model.cache.removeAll() }
+            if phase == .background {
+                model.cache.removeAll()
+                model.renderer?.footage.removeAll()
+            }
         }
         .onDisappear {
+            model.cancelTracking()
             model.stop()
             model.saveNow()
         }
@@ -72,7 +88,7 @@ struct WorkspaceView: View {
                 Toggle("Safe Areas", isOn: $model.showsGuides)
                 Toggle("Transparency Grid", isOn: $model.showsTransparency)
             }
-            AddLayerMenu(model: model)
+            AddLayerMenu(model: model, mediaSource: $mediaSource)
         }
     }
 }

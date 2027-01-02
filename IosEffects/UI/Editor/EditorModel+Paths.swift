@@ -52,6 +52,8 @@ extension EditorModel {
     /// Drawing and point editing take over the viewer's touches.
     var isWorkingOnPath: Bool { drawing != nil || activePath != nil }
 
+    var usesViewerTouches: Bool { isWorkingOnPath || trackingSession != nil }
+
     /// The outline whose points are on show.
     var activePath: ActivePath? { (drawing?.path ?? editedPath).flatMap(path) }
 

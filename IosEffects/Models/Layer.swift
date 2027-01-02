@@ -25,6 +25,8 @@ struct Layer: Codable, Equatable, Identifiable, Sendable {
     var masks: [Mask] = []
     /// The layer that decides where this one shows.
     var matte: TrackMatte?
+    /// Movement found in this layer's video.
+    var tracks: [MotionTrack] = []
     /// Applied from first to last.
     var effects: [EffectInstance] = []
     /// When set, maps layer seconds to seconds in the layer's source.
@@ -63,6 +65,7 @@ extension Layer {
         unpackShape()
         masks = try c.decodeIfPresent([Mask].self, forKey: .masks) ?? []
         matte = try c.decodeIfPresent(TrackMatte.self, forKey: .matte)
+        tracks = try c.decodeIfPresent([MotionTrack].self, forKey: .tracks) ?? []
         effects = try c.decodeIfPresent([EffectInstance].self, forKey: .effects) ?? []
         timeRemap = try c.decodeIfPresent(AnimatableProperty<Double>.self, forKey: .timeRemap)
         textAnimation = try c.decodeIfPresent(TextAnimation.self, forKey: .textAnimation) ?? textAnimation

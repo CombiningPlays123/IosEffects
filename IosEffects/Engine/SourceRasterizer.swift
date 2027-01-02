@@ -126,6 +126,7 @@ extension LayerContent {
         case .solid(_, let width, let height): CGSize(width: width, height: height)
         case .shape(let shape): CGSize(width: shape.width, height: shape.height)
         case .text(let text): text.size
+        case .footage(let footage): CGSize(width: footage.width, height: footage.height)
         case .null: CGSize(width: 100, height: 100)
         case .adjustment, .precomp, .camera: nil
         }

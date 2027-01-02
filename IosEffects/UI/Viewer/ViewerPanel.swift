@@ -10,6 +10,7 @@ struct ViewerPanel: View {
     @State private var drag: LayerDrag?
     @State private var pathDrag: MotionPathDrag?
     @State private var pathTouch = PathTouch()
+    @State private var trackerTouch = TrackerTouch()
     /// Stays on until the finger lifts, even if the drawing is finished by then.
     @State private var isDrawing = false
 
@@ -21,9 +22,11 @@ struct ViewerPanel: View {
                 ViewerOverlay(model: model, transform: transform)
                     .allowsHitTesting(false)
                 TouchSurface(
-                    allowsDoubleTap: !model.isWorkingOnPath,
+                    allowsDoubleTap: !model.usesViewerTouches,
                     onTap: {
-                        if model.isWorkingOnPath {
+                        if model.trackingSession != nil {
+                            return
+                        } else if model.isWorkingOnPath {
                             pathTouch.tap(at: $0, model, transform)
                         } else {
                             select(at: $0, transform)
@@ -34,7 +37,9 @@ struct ViewerPanel: View {
                         pan = .zero
                     },
                     onPan: {
-                        if model.isWorkingOnPath || isDrawing {
+                        if model.trackingSession != nil {
+                            trackerTouch.pan($0, model, transform)
+                        } else if model.isWorkingOnPath || isDrawing {
                             isDrawing = $0.phase != .ended
                             pathTouch.pan($0, model, transform)
                         } else {

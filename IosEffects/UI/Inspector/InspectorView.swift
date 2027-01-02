@@ -1,10 +1,11 @@
 import SwiftUI
 
 enum InspectorTab: Hashable {
-    case layer, text, shape, masks, effects
+    case layer, text, shape, motion, masks, effects
 
     static func tabs(for layer: Layer) -> [InspectorTab] {
         [.layer] + (layer.isText ? [.text] : []) + (layer.isShape ? [.shape] : [])
+            + (layer.footage?.kind == .video ? [.motion] : [])
             + (layer.content.supportsEffects ? [.masks, .effects] : [])
     }
 
@@ -13,6 +14,7 @@ enum InspectorTab: Hashable {
         case .layer: "Layer"
         case .text: "Text"
         case .shape: "Shape"
+        case .motion: "Motion"
         case .masks: layer.masks.isEmpty ? "Masks" : "Masks (\(layer.masks.count))"
         case .effects: layer.effects.isEmpty ? "Effects" : "Effects (\(layer.effects.count))"
         }
@@ -48,6 +50,8 @@ struct InspectorView: View {
                         EffectStack(model: model, layer: layer)
                     case .shape:
                         ShapeList(model: model, layer: layer)
+                    case .motion:
+                        MotionPanel(model: model, layer: layer)
                     case .masks:
                         MaskList(model: model, layer: layer)
                     case .text:

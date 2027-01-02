@@ -95,6 +95,19 @@ enum DemoProject {
             model.addCenteredMask(.ellipse, to: card)
             model.selectedPathPoint = 1
             return false
+        case "tracking":
+            // Only the controls: there's no video to show in a sample project.
+            model.addFootage(FootageContent(fileName: "sample.mov", kind: .video, width: 1080, height: 1920,
+                                            duration: 4, frameRate: 30), name: "Video")
+            if let video = model.selectedLayer {
+                let frames = (0..<90).map { MotionTrack.Frame(time: Double($0) / 30, x: 540, y: 900, confidence: 0.97) }
+                model.editLayer(video.id, "Track Motion") {
+                    $0.tracks = [MotionTrack(name: "Region 1", kind: .region, origin: Vec2(x: 540, y: 900), frames: frames)]
+                }
+                if let tracked = model.selectedLayer { model.startTracking(.region, on: tracked) }
+            }
+            model.inspectorTab = .motion
+            return true
         case "shapes":
             let star = model.composition.layers[1].id
             model.selectedLayerID = star

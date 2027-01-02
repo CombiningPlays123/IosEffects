@@ -138,6 +138,17 @@ struct PathSegment {
 
     /// The position that lies `distance` along the curve.
     func position(atDistance distance: Double) -> Double {
+        if isStraight {
+            let fraction = length > 0 ? distance / length : 0
+            guard fraction > 0, fraction < 1 else { return fraction > 0 ? 1 : 0 }
+            // Without handles the curve slows down at its ends: 3t² - 2t³ of the way at t.
+            var low = 0.0, high = 1.0
+            for _ in 0..<40 {
+                let t = (low + high) / 2
+                if t * t * (3 - 2 * t) < fraction { low = t } else { high = t }
+            }
+            return (low + high) / 2
+        }
         let distances = distances
         guard let total = distances.last, total > 0 else { return 0 }
         guard distance > 0 else { return 0 }

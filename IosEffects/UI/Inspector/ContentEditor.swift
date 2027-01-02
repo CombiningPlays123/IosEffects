@@ -20,6 +20,11 @@ struct ContentEditor: View {
                 TextStyleEditor(model: model, layer: layer, text: text)
             case .precomp(let id):
                 Button("Open Composition") { model.openComposition(id) }
+            case .footage(let footage):
+                Text(footage.kind == .video
+                     ? "\(footage.width) × \(footage.height), \(footage.frameRate.formatted(.number.precision(.fractionLength(0...2)))) fps, \(footage.duration.formatted(.number.precision(.fractionLength(1)))) s"
+                     : "\(footage.width) × \(footage.height)")
+                    .foregroundStyle(theme.secondaryText.color)
             case .null, .adjustment, .camera:
                 EmptyView()
             }

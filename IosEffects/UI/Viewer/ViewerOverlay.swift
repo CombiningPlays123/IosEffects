@@ -13,15 +13,18 @@ struct ViewerOverlay: View {
             context.stroke(Path(frame), with: .color(theme.border.color), lineWidth: 1)
             if model.showsGuides { drawSafeAreas(in: frame, &context) }
             if !model.isPlaying, let layer = model.selectedLayer, layer.isActive(at: model.time),
-               model.drawing == nil, let box = SelectionBox(layer: layer, model: model, transform: transform) {
+               model.drawing == nil, model.trackingSession == nil, let box = SelectionBox(layer: layer, model: model, transform: transform) {
                 draw(box, for: layer, &context)
                 drawMasks(of: layer, &context)
+            }
+            if let session = model.trackingSession, let box = TrackerBox(session, model: model, transform: transform) {
+                box.draw(in: &context, theme: theme)
             }
             if !model.isPlaying, let active = model.activePath,
                let handles = PathHandles(active, selected: model.selectedPathPoint, transform: transform) {
                 draw(handles, &context)
             }
-            if !model.isPlaying, !model.isWorkingOnPath, let layer = model.selectedLayer,
+            if !model.isPlaying, !model.usesViewerTouches, let layer = model.selectedLayer,
                let path = MotionPath(layer: layer, geometry: model.geometry, transform: transform,
                                      selected: Set(model.selectedKeyframes.map(\.keyframeID))) {
                 draw(path, &context)
