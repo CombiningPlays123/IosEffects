@@ -60,12 +60,12 @@ Names here describe behavior. Inside the app, every feature uses IosEffects' own
 
 ### Phase 5: Text animation
 
-- [ ] Text layers: system and imported fonts, size, tracking, leading, fill, stroke, alignment, paragraph box
-- [ ] Text Animators: position, scale, rotation, opacity, fill color, tracking, blur
-- [ ] Range Selector: start/end/offset, characters/words/lines, all shapes, randomize order
-- [ ] Wiggly Selector
-- [ ] Per-character 3D
-- [ ] 20+ built-in text animation presets
+- [x] Text layers: system and imported fonts, size, tracking, leading, fill, stroke, alignment, paragraph box
+- [x] Text Animators: position, scale, rotation, opacity, fill color, tracking, blur
+- [x] Range Selector: start/end/offset, characters/words/lines, all shapes, randomize order
+- [x] Wiggly Selector
+- [x] Per-character 3D
+- [x] 20+ built-in text animation presets
 
 ### Phase 6: Masks + motion tracking
 
@@ -551,27 +551,27 @@ Names here describe behavior. Inside the app, every feature uses IosEffects' own
 
 ### Text
 
-- [ ] Point and paragraph text
-- [ ] Character: font and style
+- [x] Point and paragraph text
+- [x] Character: font and style
 - [ ] Character: size/leading/kerning/tracking
 - [ ] Character: vertical/horizontal scale and baseline shift
 - [ ] Character: tsume
 - [ ] Character: faux bold/italic
 - [ ] Character: all caps/small caps
 - [ ] Character: super/subscript
-- [ ] Character: fill and stroke order
-- [ ] Paragraph: alignment and justify
+- [x] Character: fill and stroke order
+- [x] Paragraph: alignment and justify
 - [ ] Paragraph: indents and spacing
 - [ ] Paragraph: hanging punctuation
 - [ ] Text on a path
-- [ ] Per-character 3D
+- [x] Per-character 3D
 - [ ] All animator properties
-- [ ] Range selector
-- [ ] Wiggly selector
+- [x] Range selector
+- [x] Wiggly selector
 - [ ] Expression selector
 - [ ] Full text animation preset library equivalent
 - [ ] Vertical text
-- [ ] Right-to-left text
+- [x] Right-to-left text
 - [ ] Source text keyframes
 
 ### Masks, mattes, roto and tracking

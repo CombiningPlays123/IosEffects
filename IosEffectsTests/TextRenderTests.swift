@@ -99,12 +99,35 @@ final class TextRenderTests: XCTestCase {
             let still = layer("Hey\nyou", size: 90, style)
             var animated = still
             animated.textAnimation.animators = [animator("position", vector(0, 0))]
-            let gap = try await difference(still, animated)
-            XCTAssertLessThan(gap.mean, 0.6)
-            animated.setPerCharacter3D(true)
-            let gap3D = try await difference(still, animated)
-            XCTAssertLessThan(gap3D.mean, 0.6)
+            // Edges are smoothed slightly differently, so judge the gap against a real shift of half a pixel.
+            var nudged = still
+            nudged.transform.position.setValue(Vec3(x: 180.5, y: 180), at: 0)
+            let shifted = try await difference(still, nudged)
+            let home = try await centroid(still)
+            for is3D in [false, true] {
+                if is3D { animated.setPerCharacter3D(true) }
+                let gap = try await difference(still, animated)
+                XCTAssertLessThan(gap.mean, shifted.mean)
+                let center = try await centroid(animated)
+                XCTAssertEqual(center.x, home.x, accuracy: 0.1)
+                XCTAssertEqual(center.y, home.y, accuracy: 0.1)
+            }
         }
+    }
+
+    /// The middle of everything painted, weighted by coverage.
+    private func centroid(_ layer: Layer) async throws -> SIMD2<Double> {
+        let texture = try await render(layer)
+        let bytes = Gallery.pixels(texture)
+        var sum = SIMD2<Double>.zero, total = 0.0
+        for y in 0..<texture.height {
+            for x in 0..<texture.width {
+                let alpha = Double(bytes[(y * texture.width + x) * 4 + 3])
+                sum += SIMD2(Double(x), Double(y)) * alpha
+                total += alpha
+            }
+        }
+        return sum / total
     }
 
     func testEffectsFollowAnimatedText() async throws {
