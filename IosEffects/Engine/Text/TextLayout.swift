@@ -41,8 +41,8 @@ final class TextLayout: @unchecked Sendable {
         let size = max(content.fontSize, 1)
         let font = FontName.font(content.font, size: size)
         let tracking = content.tracking / 1000 * size
-        let ascent = CTFontGetAscent(font)
-        lineHeight = ascent + CTFontGetDescent(font) + CTFontGetLeading(font)
+        let ascent = Double(CTFontGetAscent(font))
+        lineHeight = ascent + Double(CTFontGetDescent(font) + CTFontGetLeading(font))
         let leading = content.leading ?? lineHeight
 
         let text = content.string as NSString
@@ -129,8 +129,8 @@ final class TextLayout: @unchecked Sendable {
                 CTRunGetStringIndices(run, all, &indices)
                 for index in 0..<count where owners.indices.contains(indices[index]) {
                     let owner = owners[indices[index]]
-                    let x = left + positions[index].x
-                    let right = x + max(advances[index].width - tracking, 0)
+                    let x = left + Double(positions[index].x)
+                    let right = x + max(Double(advances[index].width) - tracking, 0)
                     var character = found[owner.character] ?? Character(
                         line: lineIndex, word: owner.word, isSpace: owner.isSpace, x: x, width: right - x,
                         baseline: baseline)
@@ -138,7 +138,7 @@ final class TextLayout: @unchecked Sendable {
                     character.x = min(character.x, x)
                     character.width = end - character.x
                     character.glyphs.append(Glyph(font: font as! CTFont, id: ids[index],
-                                                  origin: SIMD2(x, baseline - positions[index].y)))
+                                                  origin: SIMD2(x, baseline - Double(positions[index].y))))
                     found[owner.character] = character
                 }
             }

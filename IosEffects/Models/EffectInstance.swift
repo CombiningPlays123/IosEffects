@@ -183,23 +183,26 @@ extension Layer {
 
     /// Everything on the layer that has parameters, with the name the timeline gives it.
     private var parameterOwners: [(title: String, owner: any ParameterOwner)] {
-        effects.map { ($0.definition?.title ?? "", $0) }
-            + textAnimation.animators.flatMap { animator -> [(title: String, owner: any ParameterOwner)] in
-                [(animator.name, animator)] + animator.selectors.map { ("\(animator.name) \($0.kind.title)", $0) }
-            }
+        var list: [(title: String, owner: any ParameterOwner)] = []
+        for effect in effects { list.append((effect.definition?.title ?? "", effect)) }
+        for animator in textAnimation.animators {
+            list.append((animator.name, animator))
+            for selector in animator.selectors { list.append(("\(animator.name) \(selector.kind.title)", selector)) }
+        }
+        return list
     }
 
-    private func properties(of owner: some ParameterOwner) -> [LayerProperty] {
+    private func parameterProperties(of owner: some ParameterOwner) -> [LayerProperty] {
         owner.parameters.compactMap { property(for: $0, of: owner) }
     }
 
     /// Every animatable parameter of the layer's effects, text animators and selectors.
-    var effectProperties: [LayerProperty] { parameterOwners.flatMap { properties(of: $0.owner) } }
+    var effectProperties: [LayerProperty] { parameterOwners.flatMap { parameterProperties(of: $0.owner) } }
 
     /// Transform properties plus every animated parameter: what the timeline shows.
     var timelineProperties: [LayerProperty] {
         properties + parameterOwners.flatMap { title, owner in
-            properties(of: owner).filter { $0.isAnimated(in: self) }.map {
+            parameterProperties(of: owner).filter { $0.isAnimated(in: self) }.map {
                 var property = $0
                 property.title = "\(title): \(property.title)"
                 return property
