@@ -57,7 +57,7 @@ final class VideoReader: @unchecked Sendable {
             kCVPixelBufferHeightKey as String: even(size.height)
         ]
         // iPhones film in HDR. This brings it into the range the app works in. Other video is left alone: the
-        // conversion would brighten files that don't say which colors they use.
+        // conversion would shift files that don't say which colors they use.
         if isHDR {
             settings[AVVideoColorPropertiesKey] = [
                 AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,

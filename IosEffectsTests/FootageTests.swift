@@ -17,7 +17,9 @@ final class FootageTests: XCTestCase {
     /// Ten frames, each a brighter gray than the last, with a red left half.
     private func steps(transform: CGAffineTransform = .identity) async throws -> FootageContent {
         let url = try await TestVideo.write(frames: 10, transform: transform) { context, index in
-            context.setFillColor(CGColor(gray: Double(index) * 0.1, alpha: 1))
+            // Not `CGColor(gray:)`, which has a gamma of its own.
+            let gray = Double(index) * 0.1
+            context.setFillColor(red: gray, green: gray, blue: gray, alpha: 1)
             context.fill(CGRect(x: 0, y: 0, width: 320, height: 240))
             context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
             context.fill(CGRect(x: 0, y: 0, width: 100, height: 240))
