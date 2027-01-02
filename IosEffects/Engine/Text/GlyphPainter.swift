@@ -20,10 +20,17 @@ enum GlyphPainter {
         context.scaleBy(x: 1, y: -1)
         switch paint {
         case .fill:
-            context.textMatrix = .identity
             context.setFillColor(color.cgColor)
+            if !hasColor(glyph.font), let path = CTFontCreatePathForGlyph(glyph.font, glyph.id, nil) {
+                // Drawing the glyph itself would snap it to whole pixels, and letters would shift by a fraction
+                // of a pixel whenever text switched between still and animated.
+                context.addPath(path)
+                context.fillPath(using: .winding)
+                return
+            }
             // Emoji bring their own colors and only follow the opacity.
-            if hasColor(glyph.font) { context.setAlpha(color.a) }
+            context.textMatrix = .identity
+            context.setAlpha(color.a)
             var id = glyph.id
             var origin = CGPoint.zero
             CTFontDrawGlyphs(glyph.font, &id, &origin, 1, context)
