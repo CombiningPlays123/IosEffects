@@ -31,15 +31,15 @@ fragment float4 glyphFragment(GlyphVertex in [[stage_in]],
     if (u.blur.x <= 0) { return glyph.sample(clear, in.uv) * u.color; }
 
     // A coarse Gaussian that reads smaller mipmaps as its steps grow, so wide blurs stay smooth and cheap.
-    float2 step = u.blur / 3;
+    float2 step = u.blur / 4;
     float2 texels = step * float2(glyph.get_width(), glyph.get_height());
-    float lod = log2(max(max(texels.x, texels.y), 1.0));
+    float lod = max(log2(max(max(texels.x, texels.y), 0.01)) + 1.0, 0.0);
     float4 sum = 0;
     float total = 0;
-    for (int y = -3; y <= 3; y++) {
-        for (int x = -3; x <= 3; x++) {
+    for (int y = -4; y <= 4; y++) {
+        for (int x = -4; x <= 4; x++) {
             float2 offset = float2(x, y);
-            float weight = exp(-2.0 * dot(offset, offset) / 9.0);
+            float weight = exp(-2.0 * dot(offset, offset) / 16.0);
             sum += glyph.sample(clear, in.uv + offset * step, level(lod)) * weight;
             total += weight;
         }

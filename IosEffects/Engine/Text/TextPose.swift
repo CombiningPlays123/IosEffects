@@ -7,7 +7,10 @@ struct CharacterPose {
     var index: Int
     /// Moves the character from where the layout put it, in layer space.
     var matrix: double4x4
+    /// What the character turns around, before its own movement.
     var pivot: SIMD3<Double>
+    /// Where the pivot ends up.
+    var center: SIMD3<Double>
     var opacity: Double
     var fill: RGBA
     var stroke: RGBA
@@ -100,7 +103,8 @@ extension TextAnimation {
             matrix *= skew
             matrix *= double4x4.scale(change.scale)
             matrix *= double4x4.translation(shift - pivot - change.anchor)
-            return CharacterPose(index: index, matrix: matrix, pivot: pivot, opacity: min(change.opacity, 1),
+            return CharacterPose(index: index, matrix: matrix, pivot: pivot, center: pivot + change.position,
+                                 opacity: min(change.opacity, 1),
                                  fill: color(change.fill), stroke: color(change.stroke), blur: max(change.blur, 0))
         }
     }

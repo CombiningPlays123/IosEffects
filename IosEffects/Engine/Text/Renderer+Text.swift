@@ -23,8 +23,7 @@ extension Renderer {
             // Far to near. In clip space, w is the distance from the camera.
             var depths: [Int: Double] = [:]
             for pose in poses {
-                let place: SIMD4<Double> = pose.matrix * SIMD4<Double>(pose.pivot, 1)
-                depths[pose.index] = (matrix * place).w
+                depths[pose.index] = (matrix * SIMD4<Double>(pose.center, 1)).w
             }
             poses.sort { a, b in
                 let first = depths[a.index] ?? 0, second = depths[b.index] ?? 0

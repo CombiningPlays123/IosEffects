@@ -156,7 +156,7 @@ final class TextAnimatorTests: XCTestCase {
 
     func testTrackingKeepsTheLineCentered() {
         let p = poses(layer("ABC", animator("tracking", number(1000))))
-        assertEqual(p.map { moved($0).x }, [0, 0, 0])
+        assertEqual(p.map { moved($0).x }, [-100, 0, 100])
         let plain = poses(layer("ABC", animator("position", vector(0, 0))))
         XCTAssertEqual(p[0].pivot.x - plain[0].pivot.x, -100, accuracy: 1e-6)
         XCTAssertEqual(p[1].pivot.x - plain[1].pivot.x, 0, accuracy: 1e-6)

@@ -55,9 +55,10 @@ final class SourceRasterizer {
     /// A texture covering `frame`. `body` draws in the same space as `frame`.
     func draw(_ frame: CGRect, maxSide: Double, _ body: (CGContext) -> Void) -> MTLTexture? {
         let scale = min(Self.oversampling, maxSide / max(frame.width, frame.height))
-        return draw(width: Int((frame.width * scale).rounded(.up)),
-                    height: Int((frame.height * scale).rounded(.up))) { context in
-            context.scaleBy(x: scale, y: scale)
+        let width = Int((frame.width * scale).rounded(.up)), height = Int((frame.height * scale).rounded(.up))
+        return draw(width: width, height: height) { context in
+            // Fills the whole texture, so the picture keeps its exact size once it's mapped back onto `frame`.
+            context.scaleBy(x: Double(width) / frame.width, y: Double(height) / frame.height)
             context.translateBy(x: -frame.minX, y: -frame.minY)
             body(context)
         }
