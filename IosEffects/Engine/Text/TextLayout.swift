@@ -37,6 +37,57 @@ final class TextLayout: @unchecked Sendable {
     private(set) var isCutOff = false
     private(set) var lineHeight = 0.0
 
+    private struct BrokenLine {
+        struct Placed {
+            var font: CTFont
+            var id: CGGlyph
+            /// From the start of the line, with y pointing up.
+            var position: SIMD2<Double>
+            /// The glyph's own width, without tracking or justification.
+            var width: Double
+            /// Where its character is in the text, in UTF-16 units.
+            var index: Int
+        }
+
+        var glyphs: [Placed] = []
+        /// The stretch the line fills, without the spaces it ends with.
+        var start = 0.0
+        var width = 0.0
+
+        init(_ line: CTLine, in text: NSString) {
+            var isRightToLeft = false
+            for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
+                let count = CTRunGetGlyphCount(run)
+                let attributes = CTRunGetAttributes(run) as NSDictionary
+                guard count > 0, let value = attributes[kCTFontAttributeName] else { continue }
+                let font = value as! CTFont
+                if glyphs.isEmpty { isRightToLeft = CTRunGetStatus(run).contains(.rightToLeft) }
+                var ids = [CGGlyph](repeating: 0, count: count)
+                var positions = [CGPoint](repeating: .zero, count: count)
+                var advances = [CGSize](repeating: .zero, count: count)
+                var indices = [CFIndex](repeating: 0, count: count)
+                let all = CFRange(location: 0, length: 0)
+                CTRunGetGlyphs(run, all, &ids)
+                CTRunGetPositions(run, all, &positions)
+                CTRunGetStringIndices(run, all, &indices)
+                CTFontGetAdvancesForGlyphs(font, .default, ids, &advances, count)
+                for index in 0..<count {
+                    glyphs.append(Placed(font: font, id: ids[index],
+                                         position: SIMD2(Double(positions[index].x), Double(positions[index].y)),
+                                         width: Double(advances[index].width), index: indices[index]))
+                }
+            }
+            let visible = glyphs.filter {
+                guard $0.index >= 0, $0.index < text.length,
+                      let scalar = Unicode.Scalar(text.character(at: $0.index)) else { return true }
+                return !CharacterSet.whitespaces.contains(scalar)
+            }
+            // Spaces at the front of a line indent it. In right-to-left text the front is on the right.
+            if isRightToLeft { start = visible.map(\.position.x).min() ?? 0 }
+            width = max((visible.map { $0.position.x + $0.width }.max() ?? start) - start, 0)
+        }
+    }
+
     private init(_ content: TextContent) {
         let size = max(content.fontSize, 1)
         let font = FontName.font(content.font, size: size)
@@ -53,7 +104,7 @@ final class TextLayout: @unchecked Sendable {
         let wrapWidth = content.box.map { max($0.x, 1) }
 
         // Break into lines, one paragraph at a time.
-        var broken: [(line: CTLine, width: Double)] = []
+        var broken: [BrokenLine] = []
         var start = 0
         repeat {
             var end = 0, contentsEnd = 0
@@ -69,15 +120,13 @@ final class TextLayout: @unchecked Sendable {
                 let isLast = start + count >= contentsEnd
                 if content.alignment == .justified, let wrapWidth, !isLast,
                    let justified = CTLineCreateJustifiedLine(line, 1, wrapWidth) { line = justified }
-                let width = CTLineGetTypographicBounds(line, nil, nil, nil)
-                    - CTLineGetTrailingWhitespaceWidth(line) - (count > 0 ? tracking : 0)
-                broken.append((line, max(width, 0)))
+                broken.append(BrokenLine(line, in: text))
                 start += count
             } while start < contentsEnd
             start = end
         } while start < text.length
         if text.length > 0, text.substring(from: text.length - 1).rangeOfCharacter(from: .newlines) != nil {
-            broken.append((CTLineCreateWithAttributedString(NSAttributedString()), 0))
+            broken.append(BrokenLine(CTLineCreateWithAttributedString(NSAttributedString()), in: text))
         }
 
         if let box = content.box {
@@ -90,15 +139,15 @@ final class TextLayout: @unchecked Sendable {
         self.size = CGSize(width: max(width, 1).rounded(.up) + 2 * Self.margin,
                            height: height.rounded(.up) + 2 * Self.margin)
 
-        place(broken, of: content, width: width, ascent: ascent, leading: leading, tracking: tracking)
+        place(broken, of: content, width: width, ascent: ascent, leading: leading)
         for glyph in characters.flatMap(\.glyphs) {
             let bounds = Self.inkBounds(of: glyph, strokeWidth: content.strokeWidth)
             if let bounds { inkBounds = inkBounds?.union(bounds) ?? bounds }
         }
     }
 
-    private func place(_ broken: [(line: CTLine, width: Double)], of content: TextContent, width: Double,
-                       ascent: Double, leading: Double, tracking: Double) {
+    private func place(_ broken: [BrokenLine], of content: TextContent, width: Double,
+                       ascent: Double, leading: Double) {
         // For every UTF-16 position, the number of its character and word.
         var owners: [(character: Int, word: Int, isSpace: Bool)] = []
         var word = 0
@@ -111,36 +160,22 @@ final class TextLayout: @unchecked Sendable {
         }
 
         var found: [Int: Character] = [:]
-        for (lineIndex, (line, lineWidth)) in broken.enumerated() {
-            let left = Self.margin + (width - lineWidth) * content.alignment.factor
+        for (lineIndex, line) in broken.enumerated() {
+            let left = Self.margin + (width - line.width) * content.alignment.factor - line.start
             let baseline = Self.margin + ascent + Double(lineIndex) * leading
-            for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
-                let count = CTRunGetGlyphCount(run)
-                let attributes = CTRunGetAttributes(run) as NSDictionary
-                guard count > 0, let font = attributes[kCTFontAttributeName] else { continue }
-                var ids = [CGGlyph](repeating: 0, count: count)
-                var positions = [CGPoint](repeating: .zero, count: count)
-                var advances = [CGSize](repeating: .zero, count: count)
-                var indices = [CFIndex](repeating: 0, count: count)
-                let all = CFRange(location: 0, length: 0)
-                CTRunGetGlyphs(run, all, &ids)
-                CTRunGetPositions(run, all, &positions)
-                CTRunGetAdvances(run, all, &advances)
-                CTRunGetStringIndices(run, all, &indices)
-                for index in 0..<count where owners.indices.contains(indices[index]) {
-                    let owner = owners[indices[index]]
-                    let x = left + Double(positions[index].x)
-                    let right = x + max(Double(advances[index].width) - tracking, 0)
-                    var character = found[owner.character] ?? Character(
-                        line: lineIndex, word: owner.word, isSpace: owner.isSpace, x: x, width: right - x,
-                        baseline: baseline)
-                    let end = max(character.x + character.width, right)
-                    character.x = min(character.x, x)
-                    character.width = end - character.x
-                    character.glyphs.append(Glyph(font: font as! CTFont, id: ids[index],
-                                                  origin: SIMD2(x, baseline - Double(positions[index].y))))
-                    found[owner.character] = character
-                }
+            for glyph in line.glyphs where owners.indices.contains(glyph.index) {
+                let owner = owners[glyph.index]
+                let x = left + glyph.position.x
+                let right = x + glyph.width
+                var character = found[owner.character] ?? Character(
+                    line: lineIndex, word: owner.word, isSpace: owner.isSpace, x: x, width: glyph.width,
+                    baseline: baseline)
+                let end = max(character.x + character.width, right)
+                character.x = min(character.x, x)
+                character.width = end - character.x
+                character.glyphs.append(Glyph(font: glyph.font, id: glyph.id,
+                                              origin: SIMD2(x, baseline - glyph.position.y)))
+                found[owner.character] = character
             }
         }
         characters = found.sorted { $0.key < $1.key }.map(\.value)
