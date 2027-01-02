@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// A corner or curve point. Handles are relative to the point.

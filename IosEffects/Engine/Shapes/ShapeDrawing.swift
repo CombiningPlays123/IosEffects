@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// A shape layer worked out for one moment: outlines, and how to paint them. Equal drawings look the same, so
 /// finished pictures can be reused.

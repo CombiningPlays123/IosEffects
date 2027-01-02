@@ -85,7 +85,7 @@ struct PathHandles {
             for step in 1..<steps {
                 let t = Double(step) / Double(steps)
                 guard let point = active.space.toComposition(segment.point(at: t)).map(transform.toView) else { continue }
-                let distance = hypot(point.x - touch.x, point.y - touch.y)
+                let distance = Double(hypot(point.x - touch.x, point.y - touch.y))
                 if distance < best?.distance ?? 16 { best = (index, t, distance) }
             }
         }

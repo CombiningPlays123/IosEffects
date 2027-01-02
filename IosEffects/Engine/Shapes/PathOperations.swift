@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// What shape layers can do to outlines.
 extension PathShape {

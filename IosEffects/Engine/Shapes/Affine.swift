@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// A flat move, turn and scale. Unlike `CGAffineTransform` it can be part of a cache key.
 struct Affine: Hashable, Sendable {
