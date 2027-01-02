@@ -1,0 +1,197 @@
+import CoreText
+import Foundation
+import simd
+
+/// Where every character of a text layer sits, in layer pixels with y pointing down.
+final class TextLayout: @unchecked Sendable {
+    struct Glyph {
+        var font: CTFont
+        var id: CGGlyph
+        /// Where the glyph's baseline starts.
+        var origin: SIMD2<Double>
+    }
+
+    struct Character {
+        var glyphs: [Glyph] = []
+        var line = 0
+        var word = 0
+        var isSpace = false
+        /// Left edge and width of the space the character takes up, without tracking.
+        var x = 0.0
+        var width = 0.0
+        var baseline = 0.0
+    }
+
+    /// Room around the text box, so the outline in the viewer doesn't touch the letters.
+    static let margin = 8.0
+
+    /// In reading order.
+    private(set) var characters: [Character] = []
+    /// Indices into `characters` for each line, from left to right.
+    private(set) var lines: [[Int]] = []
+    /// The layer's box.
+    private(set) var size = CGSize.zero
+    /// Everything that gets painted. Letters can reach outside the box. `nil` when nothing shows.
+    private(set) var inkBounds: CGRect?
+    /// A paragraph box was too short for all of its text.
+    private(set) var isCutOff = false
+    private(set) var lineHeight = 0.0
+
+    private init(_ content: TextContent) {
+        let size = max(content.fontSize, 1)
+        let font = FontName.font(content.font, size: size)
+        let tracking = content.tracking / 1000 * size
+        let ascent = CTFontGetAscent(font)
+        lineHeight = ascent + CTFontGetDescent(font) + CTFontGetLeading(font)
+        let leading = content.leading ?? lineHeight
+
+        let text = content.string as NSString
+        var attributes: [NSAttributedString.Key: Any] = [.init(kCTFontAttributeName as String): font]
+        if tracking != 0 { attributes[.init(kCTTrackingAttributeName as String)] = tracking }
+        let typesetter = CTTypesetterCreateWithAttributedString(
+            NSAttributedString(string: content.string, attributes: attributes))
+        let wrapWidth = content.box.map { max($0.x, 1) }
+
+        // Break into lines, one paragraph at a time.
+        var broken: [(line: CTLine, width: Double)] = []
+        var start = 0
+        repeat {
+            var end = 0, contentsEnd = 0
+            text.getLineStart(nil, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: start, length: 0))
+            repeat {
+                var count = contentsEnd - start
+                if let wrapWidth, count > 0 {
+                    count = min(max(CTTypesetterSuggestLineBreak(typesetter, start, wrapWidth), 1), count)
+                }
+                // For a typesetter, a length of zero means "the rest of the text".
+                var line = count == 0 ? CTLineCreateWithAttributedString(NSAttributedString())
+                    : CTTypesetterCreateLine(typesetter, CFRange(location: start, length: count))
+                let isLast = start + count >= contentsEnd
+                if content.alignment == .justified, let wrapWidth, !isLast,
+                   let justified = CTLineCreateJustifiedLine(line, 1, wrapWidth) { line = justified }
+                let width = CTLineGetTypographicBounds(line, nil, nil, nil)
+                    - CTLineGetTrailingWhitespaceWidth(line) - (count > 0 ? tracking : 0)
+                broken.append((line, max(width, 0)))
+                start += count
+            } while start < contentsEnd
+            start = end
+        } while start < text.length
+        if text.length > 0, text.substring(from: text.length - 1).rangeOfCharacter(from: .newlines) != nil {
+            broken.append((CTLineCreateWithAttributedString(NSAttributedString()), 0))
+        }
+
+        if let box = content.box {
+            let fitting = max(Int(((box.y - lineHeight) / max(leading, 1) + 1.001).rounded(.down)), 0)
+            isCutOff = broken.count > fitting
+            broken = Array(broken.prefix(fitting))
+        }
+        let width = wrapWidth ?? broken.map(\.width).max() ?? 0
+        let height = content.box?.y ?? max(lineHeight + Double(broken.count - 1) * leading, 1)
+        self.size = CGSize(width: max(width, 1).rounded(.up) + 2 * Self.margin,
+                           height: height.rounded(.up) + 2 * Self.margin)
+
+        place(broken, of: content, width: width, ascent: ascent, leading: leading, tracking: tracking)
+        for glyph in characters.flatMap(\.glyphs) {
+            let bounds = Self.inkBounds(of: glyph, strokeWidth: content.strokeWidth)
+            if let bounds { inkBounds = inkBounds?.union(bounds) ?? bounds }
+        }
+    }
+
+    private func place(_ broken: [(line: CTLine, width: Double)], of content: TextContent, width: Double,
+                       ascent: Double, leading: Double, tracking: Double) {
+        // For every UTF-16 position, the number of its character and word.
+        var owners: [(character: Int, word: Int, isSpace: Bool)] = []
+        var word = 0
+        var wasSpace = false
+        for (index, character) in content.string.enumerated() {
+            let isSpace = character.isWhitespace
+            if wasSpace && !isSpace && index > 0 { word += 1 }
+            wasSpace = isSpace
+            owners += Array(repeating: (index, word, isSpace), count: character.utf16.count)
+        }
+
+        var found: [Int: Character] = [:]
+        for (lineIndex, (line, lineWidth)) in broken.enumerated() {
+            let left = Self.margin + (width - lineWidth) * content.alignment.factor
+            let baseline = Self.margin + ascent + Double(lineIndex) * leading
+            for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
+                let count = CTRunGetGlyphCount(run)
+                let attributes = CTRunGetAttributes(run) as NSDictionary
+                guard count > 0, let font = attributes[kCTFontAttributeName] else { continue }
+                var ids = [CGGlyph](repeating: 0, count: count)
+                var positions = [CGPoint](repeating: .zero, count: count)
+                var advances = [CGSize](repeating: .zero, count: count)
+                var indices = [CFIndex](repeating: 0, count: count)
+                let all = CFRange(location: 0, length: 0)
+                CTRunGetGlyphs(run, all, &ids)
+                CTRunGetPositions(run, all, &positions)
+                CTRunGetAdvances(run, all, &advances)
+                CTRunGetStringIndices(run, all, &indices)
+                for index in 0..<count where owners.indices.contains(indices[index]) {
+                    let owner = owners[indices[index]]
+                    let x = left + positions[index].x
+                    let right = x + max(advances[index].width - tracking, 0)
+                    var character = found[owner.character] ?? Character(
+                        line: lineIndex, word: owner.word, isSpace: owner.isSpace, x: x, width: right - x,
+                        baseline: baseline)
+                    let end = max(character.x + character.width, right)
+                    character.x = min(character.x, x)
+                    character.width = end - character.x
+                    character.glyphs.append(Glyph(font: font as! CTFont, id: ids[index],
+                                                  origin: SIMD2(x, baseline - positions[index].y)))
+                    found[owner.character] = character
+                }
+            }
+        }
+        characters = found.sorted { $0.key < $1.key }.map(\.value)
+        lines = broken.indices.map { line in
+            characters.indices.filter { characters[$0].line == line }.sorted { characters[$0].x < characters[$1].x }
+        }
+    }
+
+    /// The area a glyph paints, or `nil` for spaces.
+    static func inkBounds(of glyph: Glyph, strokeWidth: Double) -> CGRect? {
+        var id = glyph.id
+        let box = CTFontGetBoundingRectsForGlyphs(glyph.font, .default, &id, nil, 1)
+        guard box.width > 0, box.height > 0 else { return nil }
+        return CGRect(x: glyph.origin.x + box.minX, y: glyph.origin.y - box.maxY, width: box.width, height: box.height)
+            .insetBy(dx: -strokeWidth / 2 - 1, dy: -strokeWidth / 2 - 1)
+    }
+
+    // MARK: Cache
+
+    private static let lock = NSLock()
+    private static var cache: [TextContent: TextLayout] = [:]
+
+    /// Layers ask for their size all the time, so finished layouts are kept.
+    static func layout(for content: TextContent) -> TextLayout {
+        var key = content
+        // Colors don't move anything.
+        key.color = .black
+        key.strokeColor = .black
+        lock.lock()
+        defer { lock.unlock() }
+        if let known = cache[key] { return known }
+        let layout = TextLayout(key)
+        if cache.count >= 64 { cache.removeAll() }
+        cache[key] = layout
+        return layout
+    }
+
+    static func clearCache() {
+        lock.lock()
+        cache.removeAll()
+        lock.unlock()
+    }
+}
+
+extension TextContent.Alignment {
+    /// How much of a line's spare room goes on its left.
+    var factor: Double {
+        switch self {
+        case .left, .justified: 0
+        case .center: 0.5
+        case .right: 1
+        }
+    }
+}

@@ -11,36 +11,56 @@ final class SourceRasterizer {
 
     private let device: MTLDevice
     private let queue: MTLCommandQueue
-    private var cache: [LayerContent: MTLTexture] = [:]
+    private var cache: [LayerContent: Picture] = [:]
+    private var fontRevision = 0
+
+    struct Picture {
+        var texture: MTLTexture
+        /// What the texture covers, in layer pixels. Letters can reach outside their layer's box.
+        var frame: CGRect
+    }
 
     init(device: MTLDevice, queue: MTLCommandQueue) {
         self.device = device
         self.queue = queue
     }
 
-    func texture(for content: LayerContent) -> MTLTexture? {
+    func picture(for content: LayerContent) -> Picture? {
+        if fontRevision != FontLibrary.shared.revision {
+            fontRevision = FontLibrary.shared.revision
+            cache.removeAll()
+        }
         if let cached = cache[content] { return cached }
-        guard let size = content.intrinsicSize, size.width > 0, size.height > 0 else { return nil }
-        let scale = min(Self.oversampling, Self.maxTextureSize / max(size.width, size.height))
-        let texture = draw(width: Int((size.width * scale).rounded(.up)),
-                           height: Int((size.height * scale).rounded(.up))) { context in
-            context.scaleBy(x: scale, y: scale)
+        var frame = content.intrinsicSize.map { CGRect(origin: .zero, size: $0) }
+        if case .text(let text) = content { frame = TextLayout.layout(for: text).inkBounds }
+        guard let frame, frame.width > 0, frame.height > 0,
+              let texture = draw(frame, maxSide: Self.maxTextureSize, { context in
             switch content {
             case .shape(let shape):
                 context.addPath(shape.path)
                 context.setFillColor(shape.fill.cgColor)
                 context.fillPath()
             case .text(let text):
-                UIGraphicsPushContext(context)
-                text.attributedString.draw(at: CGPoint(x: TextContent.margin, y: TextContent.margin))
-                UIGraphicsPopContext()
+                GlyphPainter.paint(TextLayout.layout(for: text), text, in: context)
             default:
                 break
             }
-        }
+        }) else { return nil }
         if cache.count >= Self.cacheLimit { cache.removeAll() }
-        cache[content] = texture
-        return texture
+        let picture = Picture(texture: texture, frame: frame)
+        cache[content] = picture
+        return picture
+    }
+
+    /// A texture covering `frame`. `body` draws in the same space as `frame`.
+    func draw(_ frame: CGRect, maxSide: Double, _ body: (CGContext) -> Void) -> MTLTexture? {
+        let scale = min(Self.oversampling, maxSide / max(frame.width, frame.height))
+        return draw(width: Int((frame.width * scale).rounded(.up)),
+                    height: Int((frame.height * scale).rounded(.up))) { context in
+            context.scaleBy(x: scale, y: scale)
+            context.translateBy(x: -frame.minX, y: -frame.minY)
+            body(context)
+        }
     }
 
     private func draw(width: Int, height: Int, _ body: (CGContext) -> Void) -> MTLTexture? {
@@ -99,27 +119,6 @@ extension Project {
         default:
             layer.content.intrinsicSize
         }
-    }
-}
-
-extension TextContent {
-    /// Room around the glyphs for strokes and overhanging letters.
-    static let margin = 8.0
-
-    var attributedString: NSAttributedString {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        return NSAttributedString(string: string.isEmpty ? " " : string, attributes: [
-            .font: UIFont.systemFont(ofSize: fontSize, weight: .bold),
-            .foregroundColor: UIColor(cgColor: color.cgColor),
-            .paragraphStyle: paragraph
-        ])
-    }
-
-    var size: CGSize {
-        let bounds = attributedString.size()
-        return CGSize(width: bounds.width.rounded(.up) + Self.margin * 2,
-                      height: bounds.height.rounded(.up) + Self.margin * 2)
     }
 }
 

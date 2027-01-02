@@ -150,6 +150,20 @@ final class EditorModel {
         selectedLayerID = layer.id
     }
 
+    /// Resizing content keeps an untouched anchor point in the middle.
+    func setContent(_ content: LayerContent, of id: UUID, mergeKey: String? = "content") {
+        guard let name = composition.layer(id)?.name else { return }
+        editLayer(id, "Edit \(name)", mergeKey: mergeKey) { layer in
+            let old = layer.content.intrinsicSize
+            layer.content = content
+            guard let old, let new = content.intrinsicSize, !layer.transform.anchorPoint.isAnimated else { return }
+            let anchor = layer.transform.anchorPoint.baseValue
+            if abs(anchor.x - old.width / 2) < 0.01, abs(anchor.y - old.height / 2) < 0.01 {
+                layer.transform.anchorPoint.setValue(Vec3(x: new.width / 2, y: new.height / 2, z: anchor.z), at: 0)
+            }
+        }
+    }
+
     func deleteLayer(_ id: UUID) {
         edit("Delete Layer") { $0.removeLayer(id) }
     }

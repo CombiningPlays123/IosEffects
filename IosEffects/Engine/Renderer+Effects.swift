@@ -7,17 +7,19 @@ extension Renderer {
 
     /// Applies a layer's effects to its source. The result covers the layer plus any border effects asked for.
     func applyEffects(to item: DrawItem, in scope: RenderScope) -> DrawItem? {
-        let layerSize = CGSize(width: item.size.x, height: item.size.y)
+        let layerSize = CGSize(width: item.layerSize.x, height: item.layerSize.y)
         let geometry = scope.geometry
         var padding = item.layer.effects.reduce(0.0) { sum, effect in
             guard effect.isEnabled, let definition = effect.definition else { return sum }
             return sum + max(definition.padding(EffectValues(effect, definition: definition, layer: item.layer,
                                                              layerSize: layerSize, geometry: geometry)), 0)
         }
+        let far = item.origin + item.size - item.layerSize
+        padding += max(-item.origin.x, -item.origin.y, far.x, far.y, 0)
         // Enough for any border that could still be seen, without letting textures grow without limit.
         padding = min(padding.rounded(.up), max(geometry.size.x, geometry.size.y) / 2)
-        let longest = max(item.size.x, item.size.y) + 2 * padding
-        let canvas = EffectCanvas(layerSize: item.size, padding: padding,
+        let longest = max(item.layerSize.x, item.layerSize.y) + 2 * padding
+        let canvas = EffectCanvas(layerSize: item.layerSize, padding: padding,
                                   scale: min(scope.scale, Self.maxCanvasSide / longest))
         guard let image = drawSource(item, on: canvas, in: scope).flatMap({
             runStack(of: item.layer, from: $0, count: item.layer.effects.count, canvas: canvas, in: scope)
@@ -97,7 +99,10 @@ extension Renderer {
     /// Another layer's source without its own effects, stretched over the canvas's layer area.
     private func sourceImage(ofLayer id: UUID, on canvas: EffectCanvas, in scope: RenderScope) -> MTLTexture? {
         guard let layer = scope.composition.layer(id), var item = makeSource(for: layer, in: scope) else { return nil }
-        item.size = canvas.layerSize
+        let stretch = canvas.layerSize / item.layerSize
+        item.size *= stretch
+        item.origin *= stretch
+        item.layerSize = canvas.layerSize
         return drawSource(item, on: canvas, in: scope)
     }
 

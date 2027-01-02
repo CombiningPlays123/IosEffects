@@ -17,13 +17,7 @@ struct ContentEditor: View {
                 numberRow("Width", shape.width) { width in with(shape) { $0.width = width } }
                 numberRow("Height", shape.height) { height in with(shape) { $0.height = height } }
             case .text(let text):
-                TextField("Text", text: Binding { text.string } set: { string in
-                    change(to: with(text) { $0.string = string })
-                }, axis: .vertical)
-                .padding(10)
-                .background(theme.raisedPanel.color, in: RoundedRectangle(cornerRadius: 6))
-                numberRow("Font size", text.fontSize) { size in with(text) { $0.fontSize = size } }
-                colorRow(text.color) { color in with(text) { $0.color = color } }
+                TextStyleEditor(model: model, layer: layer, text: text)
             case .precomp(let id):
                 Button("Open Composition") { model.openComposition(id) }
             case .null, .adjustment, .camera:
@@ -40,24 +34,7 @@ struct ContentEditor: View {
         return .shape(copy)
     }
 
-    private func with(_ text: TextContent, _ change: (inout TextContent) -> Void) -> LayerContent {
-        var copy = text
-        change(&copy)
-        return .text(copy)
-    }
-
-    /// Resizing content keeps an untouched anchor point in the middle.
-    private func change(to content: LayerContent) {
-        model.editLayer(layer.id, "Edit \(layer.name)", mergeKey: "content") { layer in
-            let old = layer.content.intrinsicSize
-            layer.content = content
-            guard let old, let new = content.intrinsicSize, !layer.transform.anchorPoint.isAnimated else { return }
-            let anchor = layer.transform.anchorPoint.baseValue
-            if abs(anchor.x - old.width / 2) < 0.01, abs(anchor.y - old.height / 2) < 0.01 {
-                layer.transform.anchorPoint.setValue(Vec3(x: new.width / 2, y: new.height / 2, z: anchor.z), at: 0)
-            }
-        }
-    }
+    private func change(to content: LayerContent) { model.setContent(content, of: layer.id) }
 
     private func colorRow(_ color: RGBA, _ content: @escaping (RGBA) -> LayerContent) -> some View {
         ColorPicker("Color", selection: Binding { color.color } set: { change(to: content(RGBA($0))) })

@@ -53,9 +53,3 @@ struct ShapeContent: Codable, Hashable, Sendable {
     var height: Double
     var fill: RGBA
 }
-
-struct TextContent: Codable, Hashable, Sendable {
-    var string: String
-    var fontSize: Double
-    var color: RGBA
-}

@@ -391,38 +391,8 @@ final class EffectTests: XCTestCase {
             project.compositions[0].layers = [picture]
             project.compositions[0].settings.background = RGBA(hex: 0x30343C)
             let texture = try await render(project, time: 1, showsBackground: true)
-            pictures[group, default: []].append((title, try image(texture)))
+            pictures[group, default: []].append((title, try Gallery.image(texture)))
         }
-        guard let folder = ProcessInfo.processInfo.environment["GALLERY"] else { return }
-        for (group, items) in pictures {
-            let columns = 4, side = 240
-            let rows = (items.count + columns - 1) / columns
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1
-            let sheet = UIGraphicsImageRenderer(size: CGSize(width: columns * side, height: rows * (side + 24)),
-                                                format: format).image { _ in
-                for (index, item) in items.enumerated() {
-                    let x = index % columns * side, y = index / columns * (side + 24)
-                    item.1.draw(in: CGRect(x: x, y: y + 24, width: side - 4, height: side - 4))
-                    (item.0 as NSString).draw(at: CGPoint(x: x + 4, y: y + 3), withAttributes: [
-                        .font: UIFont.systemFont(ofSize: 15), .foregroundColor: UIColor.white
-                    ])
-                }
-            }
-            try sheet.pngData()?.write(to: URL(fileURLWithPath: folder).appending(path: "fx-\(group).png"))
-        }
-    }
-
-    private func image(_ texture: MTLTexture) throws -> UIImage {
-        let row = texture.width * 4
-        var bytes = [UInt8](repeating: 0, count: row * texture.height)
-        texture.getBytes(&bytes, bytesPerRow: row, from: MTLRegionMake2D(0, 0, texture.width, texture.height),
-                         mipmapLevel: 0)
-        let provider = try XCTUnwrap(CGDataProvider(data: Data(bytes) as CFData))
-        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue).union(.byteOrder32Little)
-        return UIImage(cgImage: try XCTUnwrap(CGImage(
-            width: texture.width, height: texture.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info, provider: provider, decode: nil,
-            shouldInterpolate: false, intent: .defaultIntent)))
+        for (group, items) in pictures { try Gallery.write("fx-\(group)", items) }
     }
 }

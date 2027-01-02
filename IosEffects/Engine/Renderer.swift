@@ -140,6 +140,9 @@ final class Renderer {
 
     struct DrawItem {
         var layer: Layer
+        /// The layer's own box.
+        var layerSize: SIMD2<Double>
+        /// Size of the picture. Text and effects can reach past the layer's box.
         var size: SIMD2<Double>
         /// Layer position of the picture's top left corner.
         var origin = SIMD2<Double>.zero
@@ -228,7 +231,8 @@ final class Renderer {
     /// The layer's own picture, before effects.
     func makeSource(for layer: Layer, in scope: RenderScope) -> DrawItem? {
         guard let size = scope.project.size(of: layer, in: scope.composition) else { return nil }
-        var item = DrawItem(layer: layer, size: SIMD2(Double(size.width), Double(size.height)))
+        let layerSize = SIMD2(Double(size.width), Double(size.height))
+        var item = DrawItem(layer: layer, layerSize: layerSize, size: layerSize)
         switch layer.content {
         case .adjustment, .null, .camera:
             break
@@ -248,8 +252,10 @@ final class Renderer {
             item.texture = texture
             item.isPooled = true
         default:
-            guard let texture = rasterizer.texture(for: layer.content) else { return nil }
-            item.texture = texture
+            guard let picture = rasterizer.picture(for: layer.content) else { return nil }
+            item.texture = picture.texture
+            item.size = SIMD2(picture.frame.width, picture.frame.height)
+            item.origin = SIMD2(picture.frame.minX, picture.frame.minY)
         }
         return item
     }

@@ -62,7 +62,7 @@ enum DemoProject {
         model.selectedLayerID = layer.id
         model.seek(to: 2)
         switch screen {
-        case "inspector":
+        case "inspector", "fonts":
             return true
         case "effects":
             model.addEffect(.shake, to: layer.id)
