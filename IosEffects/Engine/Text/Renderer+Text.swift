@@ -21,9 +21,15 @@ extension Renderer {
         let paints = content.paints
         if item.layer.isPerCharacter3D {
             // Far to near. In clip space, w is the distance from the camera.
-            func depth(_ pose: CharacterPose) -> Double { (matrix * pose.matrix * SIMD4(pose.pivot, 1)).w }
-            poses = poses.map { ($0, depth($0)) }
-                .sorted { $0.1 == $1.1 ? $0.0.index < $1.0.index : $0.1 > $1.1 }.map(\.0)
+            var depths: [Int: Double] = [:]
+            for pose in poses {
+                let place: SIMD4<Double> = pose.matrix * SIMD4<Double>(pose.pivot, 1)
+                depths[pose.index] = (matrix * place).w
+            }
+            poses.sort { a, b in
+                let first = depths[a.index] ?? 0, second = depths[b.index] ?? 0
+                return first == second ? a.index < b.index : first > second
+            }
             for pose in poses {
                 for paint in paints { draw(pose, paint, layout, content, matrix: matrix, with: encoder) }
             }
@@ -42,12 +48,14 @@ extension Renderer {
             var color = paint == .fill ? pose.fill : pose.stroke
             if paint == .fill, GlyphPainter.hasColor(glyph.font) { color = RGBA(r: 1, g: 1, b: 1, a: color.a) }
             let alpha = color.a * pose.opacity
-            let size = SIMD2(picture.frame.width, picture.frame.height)
+            let size = SIMD2<Double>(Double(picture.frame.width), Double(picture.frame.height))
+            let corner = SIMD2<Double>(Double(picture.frame.minX), Double(picture.frame.minY))
+            let tint = SIMD4<Double>(color.r * alpha, color.g * alpha, color.b * alpha, alpha)
             var uniforms = GlyphUniforms(
                 matrix: float4x4(SIMD4<Float>(transform[0]), SIMD4<Float>(transform[1]),
                                  SIMD4<Float>(transform[2]), SIMD4<Float>(transform[3])),
-                color: SIMD4<Float>(SIMD4(color.r * alpha, color.g * alpha, color.b * alpha, alpha)),
-                origin: SIMD2<Float>(glyph.origin + SIMD2(picture.frame.minX, picture.frame.minY)),
+                color: SIMD4<Float>(tint),
+                origin: SIMD2<Float>(glyph.origin + corner),
                 size: SIMD2<Float>(size), padding: SIMD2(repeating: Float(pose.blur)),
                 blur: SIMD2<Float>(pose.blur / size))
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<GlyphUniforms>.stride, index: 0)
@@ -97,14 +105,18 @@ extension Renderer {
         let flat = flatMatrix(for: item, geometry: geometry)
         var reach = 0.0
         for pose in item.layer.textAnimation.poses(of: layout, content: content, layer: item.layer, geometry: geometry) {
+            let transform: double4x4 = flat * pose.matrix
             for glyph in layout.characters[pose.index].glyphs {
                 guard let box = TextLayout.inkBounds(of: glyph, strokeWidth: content.strokeWidth)?
                     .insetBy(dx: -pose.blur, dy: -pose.blur) else { continue }
-                for (x, y) in [(box.minX, box.minY), (box.maxX, box.minY), (box.minX, box.maxY), (box.maxX, box.maxY)] {
-                    let point = flat * pose.matrix * SIMD4(x, y, 0, 1)
+                let corners = [CGPoint(x: box.minX, y: box.minY), CGPoint(x: box.maxX, y: box.minY),
+                               CGPoint(x: box.minX, y: box.maxY), CGPoint(x: box.maxX, y: box.maxY)]
+                for corner in corners {
+                    let point: SIMD4<Double> = transform * SIMD4<Double>(Double(corner.x), Double(corner.y), 0, 1)
                     guard point.w > 1 || !item.layer.isPerCharacter3D else { continue }
-                    let place = SIMD2(point.x, point.y) / point.w
-                    reach = max(reach, -place.x, -place.y, place.x - item.layerSize.x, place.y - item.layerSize.y)
+                    let place = SIMD2<Double>(point.x, point.y) / point.w
+                    let far = place - item.layerSize
+                    reach = max(reach, -place.x, -place.y, max(far.x, far.y))
                 }
             }
         }

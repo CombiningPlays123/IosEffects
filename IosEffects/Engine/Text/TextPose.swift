@@ -40,13 +40,16 @@ extension TextAnimation {
             let amounts = animator.amounts(for: layout, layer: layer, geometry: geometry, number: number)
             let values = EffectValues(animator, layer: layer, geometry: geometry)
             func has(_ id: String) -> Bool { animator.values[id] != nil }
+            let scale: SIMD3<Double> = values.vector("scale") / 100
+            let rotation = SIMD3<Double>(values.number("rotationX"), values.number("rotationY"),
+                                         values.number("rotation"))
+            let fill = SIMD4<Double>(values.color("fillColor")), stroke = SIMD4<Double>(values.color("strokeColor"))
             for index in changes.indices {
                 let amount = amounts[index]
                 changes[index].position += values.vector("position") * amount
                 changes[index].anchor += values.vector("anchorPoint") * amount
-                if has("scale") { changes[index].scale *= 1 + (values.vector("scale") / 100 - 1) * amount }
-                changes[index].rotation += SIMD3(values.number("rotationX"), values.number("rotationY"),
-                                                 values.number("rotation")) * amount
+                if has("scale") { changes[index].scale *= 1 + (scale - 1) * amount }
+                changes[index].rotation += rotation * amount
                 changes[index].skew += values.number("skew") * amount.x
                 if has("opacity") {
                     changes[index].opacity *= max(1 + (values.number("opacity") / 100 - 1) * amount.x, 0)
@@ -55,10 +58,10 @@ extension TextAnimation {
                 changes[index].blur += values.number("blur") * amount.x
                 let mix = amount.x.clamped(to: 0...1)
                 if has("fillColor") {
-                    changes[index].fill += (SIMD4<Double>(values.color("fillColor")) - changes[index].fill) * mix
+                    changes[index].fill += (fill - changes[index].fill) * mix
                 }
                 if has("strokeColor") {
-                    changes[index].stroke += (SIMD4<Double>(values.color("strokeColor")) - changes[index].stroke) * mix
+                    changes[index].stroke += (stroke - changes[index].stroke) * mix
                 }
             }
         }
@@ -89,12 +92,14 @@ extension TextAnimation {
             let pivot = pivots[index]
             var skew = matrix_identity_double4x4
             skew[1].x = -tan(change.skew.clamped(to: -85...85) * .pi / 180)
-            let matrix = double4x4.translation(pivot + change.position)
-                * .rotation(degrees: change.rotation.x, axis: SIMD3(1, 0, 0))
-                * .rotation(degrees: change.rotation.y, axis: SIMD3(0, 1, 0))
-                * .rotation(degrees: change.rotation.z, axis: SIMD3(0, 0, 1))
-                * skew * .scale(change.scale)
-                * .translation(SIMD3(shifts[index], 0, 0) - pivot - change.anchor)
+            let shift = SIMD3<Double>(shifts[index], 0, 0)
+            var matrix = double4x4.translation(pivot + change.position)
+            matrix *= double4x4.rotation(degrees: change.rotation.x, axis: SIMD3(1, 0, 0))
+            matrix *= double4x4.rotation(degrees: change.rotation.y, axis: SIMD3(0, 1, 0))
+            matrix *= double4x4.rotation(degrees: change.rotation.z, axis: SIMD3(0, 0, 1))
+            matrix *= skew
+            matrix *= double4x4.scale(change.scale)
+            matrix *= double4x4.translation(shift - pivot - change.anchor)
             return CharacterPose(index: index, matrix: matrix, pivot: pivot, opacity: min(change.opacity, 1),
                                  fill: color(change.fill), stroke: color(change.stroke), blur: max(change.blur, 0))
         }

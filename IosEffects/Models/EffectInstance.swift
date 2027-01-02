@@ -160,7 +160,7 @@ extension Layer {
     }
 
     /// The animatable property behind an effect parameter, or `nil` for switches and menus.
-    func property(for parameter: EffectParameter, of owner: some ParameterOwner) -> LayerProperty? {
+    func property(for parameter: EffectParameter, of owner: any ParameterOwner) -> LayerProperty? {
         let key = EffectParameterKey(ownerID: owner.id, parameterID: parameter.id)
         switch parameter.kind {
         case .number(_, let range, let unit, let step):
@@ -192,7 +192,7 @@ extension Layer {
         return list
     }
 
-    private func parameterProperties(of owner: some ParameterOwner) -> [LayerProperty] {
+    private func parameterProperties(of owner: any ParameterOwner) -> [LayerProperty] {
         owner.parameters.compactMap { property(for: $0, of: owner) }
     }
 
